@@ -117,6 +117,8 @@ class HeOCRWorkerTests(unittest.TestCase):
                                       heocr_models_module=FakeHeOCRModels)
             self.assertEqual(result["status"], "success")
             self.assertGreater(result["line_count_supplied"], 0)
+            self.assertEqual(result["line_count_detected"], result["line_count_supplied"])
+            self.assertTrue(result["line_evaluation_complete"])
             self.assertEqual(result["line_read_success_count"], result["line_count_supplied"])
             self.assertEqual(len(fake.calls), 1 + result["line_count_supplied"])
             self.assertTrue(result["model_inventory"]["line_reader_ready"])
@@ -146,6 +148,10 @@ class HeOCRWorkerTests(unittest.TestCase):
             result = MODULE.run_heocr(image, root / "out", ROOT / "kitav_engine", max_lines=3,
                                       heocr_module=fake, heocr_models_module=FakeHeOCRModels)
             self.assertLessEqual(result["line_count_supplied"], 3)
+            self.assertGreaterEqual(result["line_count_detected"], result["line_count_supplied"])
+            self.assertGreater(result["line_count_detected"], result["line_count_supplied"])
+            self.assertEqual(result["line_crop_limit"], 3)
+            self.assertFalse(result["line_evaluation_complete"])
             self.assertEqual(len(fake.calls), 1 + result["line_count_supplied"])
             self.assertTrue(all(call["kwargs"].get("handwriting_auto_line") is True for call in fake.calls[1:]))
 
