@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
 
 from kitav_engine.evaluation.compare import (
     _adapt_prediction, _benchmark_all_engines, _check_source_identity, _render_html_report,
+    main as evaluation_main,
 )
 from kitav_engine.evaluation.metrics import (
     bbox_iou,
@@ -398,6 +404,38 @@ class EvaluationMetricsTests(unittest.TestCase):
         })
         self.assertIn("לא זמין — לא סופקו תיבות שורות", page)
         self.assertNotIn("Line F1: <b>0.00%</b>", page)
+
+    def test_cli_writes_json_and_readable_html_reports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            reference_path = root / "reference.json"
+            prediction_path = root / "prediction.json"
+            report_path = root / "evaluation.json"
+            reference_path.write_text(
+                json.dumps({"text": "שלום", "lines": [[0, 0, 100, 20]]}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            prediction_path.write_text(
+                json.dumps({"text": "שלום", "lines": [[0, 0, 100, 20]]}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+            output = StringIO()
+            with redirect_stdout(output):
+                exit_code = evaluation_main([
+                    str(reference_path), str(prediction_path), "--output", str(report_path)
+                ])
+
+            html_path = report_path.with_suffix(".html")
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(report_path.is_file())
+            self.assertTrue(html_path.is_file())
+            response = json.loads(output.getvalue())
+            self.assertEqual(response["report"], str(report_path.resolve()))
+            self.assertEqual(response["html_report"], str(html_path.resolve()))
+            html_text = html_path.read_text(encoding="utf-8")
+            self.assertIn("דוח הערכה", html_text)
+            self.assertIn("לא זמין — לא סופקו תיבות שורות", html_text)
 
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
