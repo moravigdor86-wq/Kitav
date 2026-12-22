@@ -132,6 +132,7 @@ class EvaluationMetricsTests(unittest.TestCase):
                 ],
             },
             "tesseract": {
+                "line_evaluation_complete": True,
                 "line_reads": [
                     {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
                     {"status": "success", "bbox": [0, 30, 100, 50], "text": "הבא"},
