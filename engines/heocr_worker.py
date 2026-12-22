@@ -12,8 +12,11 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 from typing import Any
@@ -98,6 +101,104 @@ def _hash(path: Path) -> str:
     return digest.hexdigest()
 
 
+def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path) -> dict[str, Any]:
+    """Verify TSV output and, when needed, create a local non-invasive tessdata overlay.
+
+    Some Tesseract packages keep language models but omit configs/tsv. HeOCR
+    needs that config when it stages its pinned Hebrew model. The overlay copies
+    only local .traineddata/config files and adds the standard TSV switch; the
+    system Tesseract installation is never modified.
+    """
+    if not tesseract_path:
+        return {"status": "not_requested"}
+    try:
+        listing = subprocess.run(
+            [str(tesseract_path), "--list-langs"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
+        )
+        combined = (listing.stdout or "") + "\\n" + (listing.stderr or "")
+        match = re.search(r'List of available languages in ["\\'](.+?)["\\']', combined)
+        if listing.returncode != 0 or match is None:
+            return {"status": "tessdata_path_unknown", "detail": combined[-1200:]}
+        source = Path(match.group(1)).expanduser().resolve()
+        if not source.is_dir():
+            return {"status": "tessdata_directory_missing", "detail": str(source)}
+
+        native_tsv = source / "configs" / "tsv"
+        if native_tsv.is_file():
+            return {
+                "status": "ready_native", "mode": "native",
+                "tessdata_dir": str(source), "tsv_config": "present",
+            }
+
+        overlay_root.mkdir(parents=True, exist_ok=True)
+        key = hashlib.sha256(str(source).encode("utf-8", "replace")).hexdigest()[:16]
+        overlay = overlay_root / key
+        overlay.mkdir(parents=True, exist_ok=True)
+        copied_models = 0
+        for source_model in source.glob("*.traineddata"):
+            target_model = overlay / source_model.name
+            try:
+                stale = (not target_model.is_file()
+                         or target_model.stat().st_size != source_model.stat().st_size
+                         or target_model.stat().st_mtime_ns < source_model.stat().st_mtime_ns)
+                if stale:
+                    shutil.copy2(source_model, target_model)
+                copied_models += 1
+            except OSError as exc:
+                return {"status": "overlay_copy_failed", "detail": f"{source_model.name}: {exc}"}
+
+        for folder_name in ("configs", "tessconfigs"):
+            source_folder = source / folder_name
+            if source_folder.is_dir():
+                try:
+                    shutil.copytree(source_folder, overlay / folder_name, dirs_exist_ok=True)
+                except OSError as exc:
+                    return {"status": "overlay_copy_failed", "detail": f"{folder_name}: {exc}"}
+
+        tsv_config = overlay / "configs" / "tsv"
+        if not tsv_config.is_file() and (overlay / "tessconfigs" / "tsv").is_file():
+            shutil.copy2(overlay / "tessconfigs" / "tsv", tsv_config)
+        if not tsv_config.is_file():
+            tsv_config.parent.mkdir(parents=True, exist_ok=True)
+            tsv_config.write_text("tessedit_create_tsv 1\\n", encoding="ascii")
+
+        languages = sorted(path.stem for path in overlay.glob("*.traineddata"))
+        if not languages:
+            return {"status": "overlay_has_no_language_models", "detail": str(source)}
+        test_language = "heb" if "heb" in languages else ("eng" if "eng" in languages else languages[0])
+
+        # Exercise the exact output format before exposing the overlay to HeOCR.
+        with tempfile.TemporaryDirectory(prefix="kitav-tesseract-tsv-") as temporary:
+            temporary_path = Path(temporary)
+            image_path = temporary_path / "probe.pgm"
+            image_path.write_text(
+                "P2\\n16 16\\n255\\n" + " ".join(["255"] * 256) + "\\n", encoding="ascii"
+            )
+            output_base = temporary_path / "probe"
+            probe = subprocess.run(
+                [str(tesseract_path), str(image_path), str(output_base),
+                 "--tessdata-dir", str(overlay), "-l", test_language, "--psm", "6", "tsv"],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+            )
+            tsv_output = output_base.with_suffix(".tsv")
+            if probe.returncode != 0 or not tsv_output.is_file():
+                return {
+                    "status": "overlay_probe_failed",
+                    "detail": ((probe.stderr or "") + "\\n" + (probe.stdout or ""))[-1600:],
+                    "overlay_dir": str(overlay),
+                }
+
+        return {
+            "status": "ready_overlay", "mode": "local_overlay",
+            "tessdata_dir": str(overlay), "source_tessdata_dir": str(source),
+            "overlay_dir": str(overlay), "tsv_config": "created",
+            "language_models_copied": copied_models, "probe_language": test_language,
+        }
+    except Exception as exc:
+        return {"status": "setup_failed", "detail": f"{type(exc).__name__}: {exc}"}
+
+
 def inspect_heocr_models(models_module: Any | None = None) -> dict[str, Any]:
     """Inspect HeOCR's checksum-pinned released models without downloading anything."""
     if models_module is None:
@@ -170,12 +271,25 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
     # The installer prefetches the optional page segmenter. Tests run offline and
     # never trigger an implicit download on first use.
     os.environ["HF_HUB_OFFLINE"] = "1"
-    if tesseract_path:
+    tesseract_tsv_support = prepare_tesseract_tsv_support(
+        tesseract_path,
+        engine_root.resolve().parent / "models" / "tesseract-tsv-overlay",
+    ) if tesseract_path else {"status": "not_requested"}
+    effective_tesseract_path = None
+    if tesseract_path and tesseract_tsv_support.get("status") in {"ready_native", "ready_overlay"}:
         resolved_tesseract = str(Path(tesseract_path).resolve())
+        effective_tesseract_path = resolved_tesseract
         os.environ["HEOCR_TESSERACT"] = resolved_tesseract
+        os.environ["TESSDATA_PREFIX"] = tesseract_tsv_support["tessdata_dir"]
         os.environ["PATH"] = str(Path(resolved_tesseract).parent) + os.pathsep + os.environ.get("PATH", "")
-    # Do not point TESSDATA_PREFIX at Kitav's partial Hebrew-only folder. HeOCR
-    # needs Tesseract's configs/tsv and may also use eng for number rereading.
+    elif tesseract_path:
+        # Do not silently hand HeOCR a known-broken TSV installation. Its
+        # route will report OCR as unavailable; Kitav's plain-text Tesseract
+        # route remains independent and can still return text.
+        os.environ.pop("HEOCR_TESSERACT", None)
+    # Keep the host's TESSDATA_PREFIX unchanged unless a verified local overlay
+    # (or a native configs/tsv folder) was found. Never point it at a partial
+    # Hebrew-only Kitav folder.
 
     sys.path.insert(0, str(engine_root.resolve()))
     if heocr_module is None:
@@ -188,32 +302,44 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
 
     model_inventory = inspect_heocr_models(heocr_models_module)
     page_auto_enabled = bool(model_inventory.get("page_reader_ready"))
+    line_reader_ready = bool(model_inventory.get("line_reader_ready"))
     page_call_options = {
         "ocr_lang": "heb", "handwriting_lines": True,
         "handwriting_auto_page": page_auto_enabled,
         "handwriting_auto_line": False,
+        # CRNN word confidence requires a separate caller-supplied CRNN model.
+        # Kitav does not enable that optional feature without a verified model.
+        "crnn_word_confidence": False,
     }
     line_call_options = {
         "ocr_lang": "heb", "handwriting_lines": True,
         "handwriting_auto_page": False,
-        # These images are already single-line crops. Ask the bundled line
-        # handwriting reader first, with the ordinary OCR fallback retained.
-        "handwriting_auto_line": True,
+        # These images are already single-line crops. Enable the built-in
+        # handwriting reader only when its pinned weights are verified.
+        "handwriting_auto_line": line_reader_ready,
+        "crnn_word_confidence": False,
     }
-    if tesseract_path:
-        page_call_options["tesseract"] = str(Path(tesseract_path).resolve())
-        line_call_options["tesseract"] = str(Path(tesseract_path).resolve())
+    if effective_tesseract_path:
+        page_call_options["tesseract"] = effective_tesseract_path
+        line_call_options["tesseract"] = effective_tesseract_path
 
     result: dict[str, Any] = {
         "status": "success", "engine": "HeOCR", "version": version,
         "package_scope": "whole-page automatic route + one-line handwriting-first reads",
         "model_inventory": model_inventory,
-        "page_call_options": {**page_call_options, "tesseract": "configured" if tesseract_path else "PATH/default"},
-        "line_call_options": {**line_call_options, "tesseract": "configured" if tesseract_path else "PATH/default"},
+        "tesseract_tsv_support": tesseract_tsv_support,
+        "crnn_word_confidence": {
+            "enabled": False,
+            "reason": "No separately supplied and verified CRNN model is configured.",
+        },
+        "page_call_options": {**page_call_options, "tesseract": "configured" if effective_tesseract_path else "not_configured_for_heocr"},
+        "line_call_options": {**line_call_options, "tesseract": "configured" if effective_tesseract_path else "not_configured_for_heocr"},
         "handwriting_route_policy": (
             "Whole-page manuscript route is enabled only when the checksum-pinned ONNX "
-            "segmenter and ONNX Runtime are verified locally. Individual line crops use "
-            "the bundled handwriting reader first, then retain ordinary OCR fallback."
+            "segmenter and ONNX Runtime are verified locally. The dedicated one-line "
+            "handwriting route is enabled only when the pinned reader is verified; "
+            "ordinary OCR remains the fallback. CRNN word-confidence mode is disabled "
+            "unless a separate local CRNN model is explicitly configured."
         ),
         "source_sha256": _hash(image_path), "whole_page": {}, "line_reads": [],
         "warnings": ["Confidence and route metadata are diagnostic, not a verified accuracy score."],
@@ -222,6 +348,20 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
         result["warnings"].append(
             "Whole-page manuscript segmentation was not enabled because the verified ONNX page segmenter/runtime is unavailable. "
             "The whole-page OCR and per-line handwriting reader tests still run separately."
+        )
+    if not line_reader_ready:
+        result["warnings"].append(
+            "The pinned handwriting line reader is unavailable or not verified; line crops will use ordinary OCR fallback."
+        )
+    if tesseract_path and tesseract_tsv_support.get("status") == "ready_overlay":
+        result["warnings"].append(
+            "The installed Tesseract lacked configs/tsv. Kitav created and tested a local tessdata overlay; "
+            "the system Tesseract installation was not modified."
+        )
+    elif tesseract_path and tesseract_tsv_support.get("status") not in {"ready_native", "ready_overlay"}:
+        result["warnings"].append(
+            "Tesseract TSV support could not be verified. HeOCR was not given this executable explicitly; "
+            "see tesseract_tsv_support for the diagnostic."
         )
 
     # Whole-page route: this may use page layout plus OCR, it is not the same as
