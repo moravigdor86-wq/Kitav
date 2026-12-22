@@ -159,7 +159,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         ]
         ocr_line_results[key] = {
             "source": items[0].get("source"),
-            **_coverage_counts(items),
+            **_coverage_counts(items, len(verified_benchmarks)),
             "pages_with_line_text_reference": len(line_truth_items),
             "pages_without_line_text_reference": len(full) - len(line_truth_items),
             "cer": _sum_error_rates(line_truth_items, "cer"),
