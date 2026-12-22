@@ -48,7 +48,7 @@ canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;margi
 <h2>3. תמלול אמת</h2>
 <label for="transcript">העתק לכאן את הטקסט לאחר בדיקה ידנית, באותו סדר קריאה</label>
 <textarea id="transcript" placeholder="הקלד או הדבק כאן את התמלול המדויק..."></textarea>
-<p class="small">ניקוד, סימני פיסוק, אותיות סופיות ורווחים יישמרו כפי שהוזנו. קובץ המדדים אינו כולל את תוכן התמלול.</p>
+<p class="small">ניקוד, סימני פיסוק, אותיות סופיות ורווחים יישמרו כפי שהוזנו. למדדי OCR נפרדים לכל שורה, כתוב כל שורה פיזית בשורה נפרדת בטקסט ובאותו סדר שבו סימנת את התיבות. מספר השורות חייב להתאים למספר התיבות; אם אינו תואם, עדיין יחושבו מדדי OCR לעמוד כולו ולחלוקת השורות.</p>
 <label><input id="verified" type="checkbox"> בדקתי את התמלול ואת כל תיבות השורות מול המסמך המקורי, והם מייצגים סימון אמת אנושי.</label>
 <div class="controls" style="margin-top:12px"><button id="save" class="primary" disabled>שמור קובץ אמת JSON</button><button id="reset">אפס את הטופס</button></div>
 <div id="status" class="status" role="status" aria-live="polite"></div>
