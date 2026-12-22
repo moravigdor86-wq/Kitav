@@ -106,8 +106,8 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
 
     Some Tesseract packages keep language models but omit configs/tsv. HeOCR
     needs that config when it stages its pinned Hebrew model. The overlay copies
-    only local .traineddata/config files and adds the standard TSV switch; the
-    system Tesseract installation is never modified.
+    local language models and configuration files; it never changes the system
+    Tesseract installation.
     """
     if not tesseract_path:
         return {"status": "not_requested"}
@@ -116,8 +116,8 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
             [str(tesseract_path), "--list-langs"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
         )
-        combined = (listing.stdout or "") + "\\n" + (listing.stderr or "")
-        match = re.search(r'List of available languages in ["\\'](.+?)["\\']', combined)
+        combined = (listing.stdout or "") + "\n" + (listing.stderr or "")
+        match = re.search(r"""List of available languages in ["'](.+?)["']""", combined)
         if listing.returncode != 0 or match is None:
             return {"status": "tessdata_path_unknown", "detail": combined[-1200:]}
         source = Path(match.group(1)).expanduser().resolve()
@@ -135,13 +135,16 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
         key = hashlib.sha256(str(source).encode("utf-8", "replace")).hexdigest()[:16]
         overlay = overlay_root / key
         overlay.mkdir(parents=True, exist_ok=True)
+
         copied_models = 0
         for source_model in source.glob("*.traineddata"):
             target_model = overlay / source_model.name
             try:
-                stale = (not target_model.is_file()
-                         or target_model.stat().st_size != source_model.stat().st_size
-                         or target_model.stat().st_mtime_ns < source_model.stat().st_mtime_ns)
+                stale = (
+                    not target_model.is_file()
+                    or target_model.stat().st_size != source_model.stat().st_size
+                    or target_model.stat().st_mtime_ns < source_model.stat().st_mtime_ns
+                )
                 if stale:
                     shutil.copy2(source_model, target_model)
                 copied_models += 1
@@ -158,10 +161,11 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
 
         tsv_config = overlay / "configs" / "tsv"
         if not tsv_config.is_file() and (overlay / "tessconfigs" / "tsv").is_file():
+            tsv_config.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(overlay / "tessconfigs" / "tsv", tsv_config)
         if not tsv_config.is_file():
             tsv_config.parent.mkdir(parents=True, exist_ok=True)
-            tsv_config.write_text("tessedit_create_tsv 1\\n", encoding="ascii")
+            tsv_config.write_text("tessedit_create_tsv 1\n", encoding="ascii")
 
         languages = sorted(path.stem for path in overlay.glob("*.traineddata"))
         if not languages:
@@ -173,19 +177,22 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
             temporary_path = Path(temporary)
             image_path = temporary_path / "probe.pgm"
             image_path.write_text(
-                "P2\\n16 16\\n255\\n" + " ".join(["255"] * 256) + "\\n", encoding="ascii"
+                "P2\n16 16\n255\n" + " ".join(["255"] * 256) + "\n",
+                encoding="ascii",
             )
             output_base = temporary_path / "probe"
             probe = subprocess.run(
-                [str(tesseract_path), str(image_path), str(output_base),
-                 "--tessdata-dir", str(overlay), "-l", test_language, "--psm", "6", "tsv"],
+                [
+                    str(tesseract_path), str(image_path), str(output_base),
+                    "--tessdata-dir", str(overlay), "-l", test_language, "--psm", "6", "tsv",
+                ],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
             )
             tsv_output = output_base.with_suffix(".tsv")
             if probe.returncode != 0 or not tsv_output.is_file():
                 return {
                     "status": "overlay_probe_failed",
-                    "detail": ((probe.stderr or "") + "\\n" + (probe.stdout or ""))[-1600:],
+                    "detail": ((probe.stderr or "") + "\n" + (probe.stdout or ""))[-1600:],
                     "overlay_dir": str(overlay),
                 }
 
@@ -197,7 +204,6 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
         }
     except Exception as exc:
         return {"status": "setup_failed", "detail": f"{type(exc).__name__}: {exc}"}
-
 
 def inspect_heocr_models(models_module: Any | None = None) -> dict[str, Any]:
     """Inspect HeOCR's checksum-pinned released models without downloading anything."""
