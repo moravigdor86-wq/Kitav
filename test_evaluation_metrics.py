@@ -190,6 +190,7 @@ class EvaluationMetricsTests(unittest.TestCase):
         engines = {
             "tesseract": {
                 "line_evaluation_complete": False,
+                "line_text_preview": "ראשון בלבד",
                 "line_reads": [
                     {"status": "success", "bbox": [0, 0, 100, 20], "text": "ראשון"},
                 ],
@@ -205,6 +206,11 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(item["text"]["cer"]["rate"], 0.0)
         self.assertEqual(item["line_detection"]["status"], "partial_not_comparable")
         self.assertNotIn("tesseract_line_crops", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+        document_item = result["ocr_engines"]["tesseract_line_crops"]
+        self.assertFalse(document_item["coverage_complete"])
+        self.assertNotIn("tesseract_line_crops", result["rankings"]["ocr_by_lowest_cer_then_wer"])
+        page = _render_html_report({"multi_engine_benchmark": result})
+        self.assertIn("חלקי", page)
 
     def test_per_line_metrics_require_text_on_every_reference_line(self):
         reference = {
