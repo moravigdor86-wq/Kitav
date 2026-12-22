@@ -126,6 +126,10 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(tesseract["cer"]["rate"], 0.0)
         self.assertEqual(tesseract["wer"]["rate"], 0.0)
         self.assertEqual(heocr["per_line"][1]["cer"]["edits"], 3)
+        self.assertEqual(
+            result["rankings"]["line_ocr_by_lowest_cer_then_wer"][0],
+            "tesseract_line_crops",
+        )
 
     def test_per_line_metrics_require_text_on_every_reference_line(self):
         reference = {
