@@ -97,6 +97,14 @@ class EvaluationMetricsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             _check_source_identity(reference, mismatching)
 
+        malformed = {"sample": {"sha256": "not-a-sha256"}}
+        with self.assertRaisesRegex(ValueError, "64-character hexadecimal"):
+            _check_source_identity(reference, malformed)
+
+        partial = _check_source_identity(reference, {"sample": {}})
+        self.assertEqual(partial["status"], "partial_identity")
+        self.assertFalse(partial["same_source_verified"])
+
     def test_per_line_ocr_metrics_penalize_failed_line_reads(self):
         reference = {
             "human_verified": True,
