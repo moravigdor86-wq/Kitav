@@ -24,13 +24,13 @@ jobs:
         with:
           python-version: "3.13"
       - name: Assemble source bundle (Ubuntu)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && hashFiles('lab.py') == ''
         shell: bash
         run: |
           cat kitav-source-ci.xz.b64.part-* | base64 -d > kitav-source-ci.tar.xz
           tar -xJf kitav-source-ci.tar.xz
       - name: Assemble source bundle (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && hashFiles('lab.py') == ''
         shell: pwsh
         run: |
           $parts = Get-ChildItem kitav-source-ci.xz.b64.part-* | Sort-Object Name
