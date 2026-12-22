@@ -23,14 +23,31 @@
 
 הקואורדינטות של קובץ הייחוס ושל קובץ התחזית חייבות להיות באותו מרחב קואורדינטות ובאותו גודל עמוד. כאשר גם דוח KITAV מכיל SHA-256 של המקור, הכלי מסרב להשוות אם טביעת קובץ האמת שונה מטביעת קובץ ההרצה.
 
-## הפעלה
+## תהליך עבודה למסמך אמיתי
+
+1. הרץ את המסמך במעבדה: `python lab.py run --image "C:\\Documents\\page.png"`.
+2. פתח בדפדפן את `kitav_engine/evaluation/annotate.html` מהעותק המקומי של המאגר.
+3. בחר את אותו קובץ תמונה ששימש להרצה. העתק את `sample.sha256` מתוך `results.json` לשדה SHA-256 בכלי הסימון.
+4. סמן כל שורת טקסט בתיבה נפרדת, לפי סדר הקריאה, והקלד את התמלול לאחר בדיקה מול המקור.
+5. סמן את אישור הבדיקה ושמור קובץ `kitav-reference-....json` במקום פרטי.
+6. הרץ את ההשוואה:
+
+~~~bash
+python -m kitav_engine.evaluation.compare reference.json results/<run>/results.json --output results/<run>/evaluation.json
+~~~
+
+הדוח משווה בנפרד את קריאות HeOCR (עמוד שלם, חיתוכי שורות וחיתוכי R4d כאשר זמינים) ואת קריאות Tesseract (PSM 6, PSM 4 וחיתוכי שורות). בנפרד הוא משווה את חלוקת השורות של Kitav Local, Kitav Hybrid ו-R4d כאשר נתוני הגאומטריה זמינים. הוא מציג גם את הבחירה האוטומטית של KITAV. קריאת R3h אינה מדורגת כזיהוי כתב יד אנושי, בהתאם להיקף המודל המוצהר.
+
+כל קובצי המקור, קובצי האמת ותוצאות ההרצה צריכים להישאר מקומיים. אל תעלה אותם ל-GitHub הציבורי.
+
+## הפעלה ידנית עם קובצי JSON פשוטים
 
 מתוך תיקיית המאגר:
 
 ~~~bash
-python -m kitav_engine.evaluation.compare reference.json results/20261222_120000/results.json
-python -m kitav_engine.evaluation.compare reference.json results/20261222_120000/results.json --output results/evaluation.json
-python -m kitav_engine.evaluation.compare reference.json results/20261222_120000/results.json --ignore-whitespace --iou-threshold 0.5
+python -m kitav_engine.evaluation.compare reference.json prediction.json
+python -m kitav_engine.evaluation.compare reference.json prediction.json --output results/evaluation.json
+python -m kitav_engine.evaluation.compare reference.json prediction.json --ignore-whitespace --iou-threshold 0.5
 ~~~
 
 ## מה נמדד
