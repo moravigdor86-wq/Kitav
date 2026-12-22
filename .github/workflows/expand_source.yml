@@ -48,7 +48,6 @@ jobs:
                   if path.is_absolute() or ".." in path.parts:
                       raise SystemExit(f"Unsafe archive path: {member.name}")
               print(f"Archive contains {len(members)} entries")
-              print("\\n".join(m.name for m in members[:80]))
               archive.extractall(stage, filter="data")
 
           required = [
