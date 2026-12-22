@@ -91,7 +91,10 @@ function pointFromEvent(event) {
   };
 }
 function updateSaveState() {
-  $("save").disabled = !sourceImage || !$("verified").checked;
+  const expected = $("sampleSha").value.trim().toLowerCase();
+  const hashMismatch = Boolean(sourceHash && expected && sourceHash !== expected);
+  const hasTranscript = Boolean($("transcript").value.trim());
+  $("save").disabled = !sourceImage || !$("verified").checked || !hasTranscript || boxes.length === 0 || hashMismatch;
 }
 function drawBox(box, number, temporary) {
   const width = box.x1 - box.x0;
@@ -203,6 +206,7 @@ canvas.addEventListener("pointercancel", finishDrawing);
 $("undo").addEventListener("click", () => { boxes.pop(); setStatus("הסימון האחרון הוסר."); redraw(); });
 $("clear").addEventListener("click", () => { boxes = []; setStatus("כל הסימונים הוסרו."); redraw(); });
 $("verified").addEventListener("change", updateSaveState);
+$("transcript").addEventListener("input", updateSaveState);
 $("save").addEventListener("click", () => {
   if (!sourceImage || !$("verified").checked) return;
   const expected = $("sampleSha").value.trim().toLowerCase();
