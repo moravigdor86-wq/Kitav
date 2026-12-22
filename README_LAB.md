@@ -58,6 +58,16 @@ The command writes JSON metrics and a readable HTML dashboard. The report compar
 
 Keep source images, reference JSON, transcripts, and run outputs local and out of the public repository.
 
+## Multi-page evaluation
+
+After producing one `evaluation.json` per human-verified page, combine them locally:
+
+```bash
+python -m kitav_engine.evaluation.aggregate results/page1/evaluation.json results/page2/evaluation.json --output results/aggregate.json
+```
+
+This writes JSON and HTML aggregate reports. CER/WER use micro-averaging (total edits divided by total reference units); line F1 is recomputed from summed TP/FP/FN. Only pages explicitly marked `human_verified: true` contribute to aggregate metrics. Rankings require each engine to have complete coverage across all verified pages. The aggregate contains no transcripts.
+
 ## Evaluation integrity
 
 Synthetic regression tests validate segmentation geometry, API contracts, metadata, privacy, and failure handling. HeOCR/Kraken contract tests may use mocks. CER/WER/F1 on handwritten content require independently verified human transcripts and line annotations; synthetic CI results do not establish OCR accuracy.
