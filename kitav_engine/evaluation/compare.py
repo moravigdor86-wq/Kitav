@@ -375,6 +375,17 @@ def _benchmark_all_engines(
         (key for key, value in line_results.items() if isinstance(value, dict) and "f1" in value),
         key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
     )
+    line_ocr_ranking = sorted(
+        (
+            key for key, value in ocr_line_results.items()
+            if value.get("text", {}).get("cer", {}).get("defined")
+        ),
+        key=lambda key: (
+            ocr_line_results[key]["text"]["cer"]["rate"],
+            ocr_line_results[key]["text"]["wer"]["rate"]
+            if ocr_line_results[key]["text"]["wer"]["defined"] else float("inf"),
+        ),
+    )
 
     return {
         "schema": "kitav.multi_engine_benchmark.v1",
@@ -394,6 +405,7 @@ def _benchmark_all_engines(
         "rankings": {
             "ocr_by_lowest_cer_then_wer": ocr_ranking,
             "line_detection_by_highest_f1": line_ranking,
+            "line_ocr_by_lowest_cer_then_wer": line_ocr_ranking,
         },
         "automatic_selection": {
             "selected_engine": selected_engine,
