@@ -129,8 +129,8 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             "source": items[0].get("source"),
             **_coverage_counts(items),
             "character_count_sum_full_coverage": sum(int(item.get("character_count", 0)) for item in full),
-            "cer": _sum_error_rates([item.get("text", {}) for item in full], "cer"),
-            "wer": _sum_error_rates([item.get("text", {}) for item in full], "wer"),
+            "cer": _sum_error_rates(full, "cer"),
+            "wer": _sum_error_rates(full, "wer"),
         }
 
     line_results: dict[str, Any] = {}
