@@ -4,7 +4,7 @@
 
 ## מבנה קובצי ההשוואה
 
-שני הקבצים הם JSON. קובץ הייחוס מכיל תמלול אמת וסימוני שורות ידניים; קובץ התחזית מכיל את הטקסט ואת תיבות השורות שיצאו מהמנוע.
+קובץ הייחוס הוא JSON ובו תמלול אמת וסימוני שורות ידניים. כקובץ התחזית אפשר להשתמש ישירות ב-JSON שמפיקה פקודת lab.py; הכלי יודע לחלץ ממנו את טקסט HeOCR (או Tesseract כגיבוי) ואת תיבות השורות של מנוע החלוקה. אפשר גם להעביר JSON פשוט שמכיל text ו-lines.
 
 ~~~json
 {
@@ -24,9 +24,9 @@
 מתוך תיקיית המאגר:
 
 ~~~bash
-python -m kitav_engine.evaluation.compare reference.json prediction.json
-python -m kitav_engine.evaluation.compare reference.json prediction.json --output results/evaluation.json
-python -m kitav_engine.evaluation.compare reference.json prediction.json --ignore-whitespace --iou-threshold 0.5
+python -m kitav_engine.evaluation.compare reference.json results/20261222_120000/results.json
+python -m kitav_engine.evaluation.compare reference.json results/20261222_120000/results.json --output results/evaluation.json
+python -m kitav_engine.evaluation.compare reference.json results/20261222_120000/results.json --ignore-whitespace --iou-threshold 0.5
 ~~~
 
 ## מה נמדד
