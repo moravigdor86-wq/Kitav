@@ -150,10 +150,25 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
         row = pages.get(f"page_psm_{psm}")
         if isinstance(row, dict):
             add(f"tesseract_page_psm_{psm}", f"tesseract.page_results.page_psm_{psm}.text", row.get("text"))
-    add(
-        "tesseract_line_crops", "tesseract.line_text_preview", tesseract.get("line_text_preview"),
-        coverage_complete=tesseract.get("line_evaluation_complete", True) is True,
-    )
+    tesseract_line_rows = tesseract.get("line_reads")
+    if isinstance(tesseract_line_rows, list):
+        # Use the full ordered line records, not the UI preview which is truncated
+        # to a few thousand characters. Empty failed reads remain in their place.
+        complete_line_text = "\n".join(
+            row.get("text", "") if isinstance(row, dict) and isinstance(row.get("text", ""), str) else ""
+            for row in tesseract_line_rows
+        )
+        add(
+            "tesseract_line_crops", "tesseract.line_reads", complete_line_text,
+            coverage_complete=tesseract.get("line_evaluation_complete", True) is True,
+        )
+    else:
+        # Older reports may only have the 6,000-character preview. Keep it visible,
+        # but never treat it as a complete document transcription for ranking.
+        add(
+            "tesseract_line_crops", "tesseract.line_text_preview", tesseract.get("line_text_preview"),
+            coverage_complete=False,
+        )
     return candidates
 
 
