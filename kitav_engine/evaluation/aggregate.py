@@ -172,6 +172,9 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         (
             key for key, value in ocr_results.items()
             if value["cer"]["defined"]
+            and value["wer"]["defined"]
+            and value["cer"]["pages_with_defined_metric"] == len(verified_benchmarks)
+            and value["wer"]["pages_with_defined_metric"] == len(verified_benchmarks)
             and value["pages_present"] == len(verified_benchmarks)
             and value["pages_full_coverage"] == len(verified_benchmarks)
             and len(verified_benchmarks) > 0
@@ -185,6 +188,9 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         (
             key for key, value in ocr_line_results.items()
             if value["cer"]["defined"]
+            and value["wer"]["defined"]
+            and value["cer"]["pages_with_defined_metric"] == len(verified_benchmarks)
+            and value["wer"]["pages_with_defined_metric"] == len(verified_benchmarks)
             and value["pages_partial_or_unknown"] == 0
             and value["pages_without_line_text_reference"] == 0
             and value["pages_full_coverage"] == len(verified_benchmarks)
