@@ -82,6 +82,7 @@ const ctx = canvas.getContext("2d");
 let sourceImage = null;
 let sourceFile = null;
 let sourceHash = "";
+let imageLoadToken = 0;
 let zoom = 1;
 let boxes = [];
 let dragStart = null;
@@ -164,6 +165,7 @@ async function digestFile(file) {
 $("imageFile").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
+  const loadToken = ++imageLoadToken;
 
   // Never carry a transcript or verification state across source images.
   sourceImage = null;
@@ -184,6 +186,10 @@ $("imageFile").addEventListener("change", async (event) => {
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = async () => {
+    if (loadToken !== imageLoadToken) {
+      URL.revokeObjectURL(url);
+      return;
+    }
     sourceFile = file;
     sourceImage = image;
     sourceHash = await digestFile(file);
@@ -208,6 +214,7 @@ $("imageFile").addEventListener("change", async (event) => {
   };
   image.onerror = () => {
     URL.revokeObjectURL(url);
+    if (loadToken !== imageLoadToken) return;
     sourceImage = null;
     sourceFile = null;
     sourceHash = "";
@@ -223,6 +230,7 @@ $("sampleSha").addEventListener("input", () => {
   const expected = $("sampleSha").value.trim().toLowerCase();
   if (sourceHash && expected && expected !== sourceHash) setStatus("אזהרה: טביעת הקובץ שונה מהטביעה שהודבקה מדוח KITAV.");
   else if (sourceImage) setStatus("טביעת הקובץ תואמת או טרם הוזנה.");
+  updateSaveState();
 });
 canvas.addEventListener("pointerdown", (event) => {
   if (!sourceImage) return;
@@ -274,7 +282,8 @@ $("save").addEventListener("click", () => {
   const transcript = $("transcript").value;
   const transcriptLines = transcript.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
   while (transcriptLines.length && transcriptLines[transcriptLines.length - 1] === "") transcriptLines.pop();
-  const lineTextMapping = transcriptLines.length === boxes.length;
+  const lineTextMapping = transcriptLines.length === boxes.length
+    && transcriptLines.every(line => line.trim().length > 0);
   const payload = {
     schema: "kitav.evaluation.reference.v1",
     human_verified: true,
@@ -297,7 +306,7 @@ $("save").addEventListener("click", () => {
       version: "1.0",
       created_at_utc: new Date().toISOString(),
       line_geometry: "axis_aligned_boxes_in_displayed_image_pixel_coordinates",
-      line_text_mapping_status: lineTextMapping ? "matched_box_count" : "not_available_count_mismatch",
+      line_text_mapping_status: lineTextMapping ? "matched_box_count_and_nonempty_lines" : "not_available_count_or_empty_line",
       transcript_line_count: transcriptLines.length,
       annotated_box_count: boxes.length
     }
@@ -320,6 +329,7 @@ $("save").addEventListener("click", () => {
 });
 $("reset").addEventListener("click", () => {
   if (!confirm("לאפס את הטופס ולמחוק את הסימונים והתמלול מהדף?")) return;
+  imageLoadToken += 1;
   sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; dragStart = null; liveBox = null;
   zoom = 1; $("zoomRange").value = "1"; $("zoomValue").textContent = "100%";
   $("imageFile").value = ""; $("sampleSha").value = ""; $("transcript").value = ""; $("verified").checked = false;
