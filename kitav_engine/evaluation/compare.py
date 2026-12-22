@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -481,6 +482,15 @@ def _benchmark_all_engines(
     }
 
 
+def _validated_sha256(value: Any, field_name: str) -> str | None:
+    """Validate a supplied SHA-256 digest before treating it as source identity."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or re.fullmatch(r"[0-9a-fA-F]{64}", value) is None:
+        raise ValueError(f"{field_name} must be a 64-character hexadecimal SHA-256 digest")
+    return value.lower()
+
+
 def _check_source_identity(
     reference: dict[str, Any],
     prediction_payload: dict[str, Any],
@@ -488,10 +498,13 @@ def _check_source_identity(
     """Reject a reference transcription for a different source image."""
     reference_image = reference.get("image")
     reference_image = reference_image if isinstance(reference_image, dict) else {}
-    reference_sha = reference.get("image_sha256") or reference_image.get("sha256")
+    reference_sha = _validated_sha256(
+        reference.get("image_sha256") or reference_image.get("sha256"),
+        "reference image SHA-256",
+    )
     sample = prediction_payload.get("sample")
     sample = sample if isinstance(sample, dict) else {}
-    prediction_sha = sample.get("sha256")
+    prediction_sha = _validated_sha256(sample.get("sha256"), "prediction image SHA-256")
 
     if reference_sha and prediction_sha:
         if str(reference_sha).lower() != str(prediction_sha).lower():
