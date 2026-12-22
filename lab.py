@@ -573,7 +573,9 @@ def make_report(stamp: str, inventory: dict, sample: dict, local: dict, hybrid: 
             'dimension_error': f'{type(exc).__name__}: {exc}',
             'coordinate_space': 'unavailable',
         }
-    data = {'created': datetime.now().isoformat(timespec='seconds'), 'version': '0.4.4',
+    version_path = ROOT / 'VERSION.txt'
+    lab_version = version_path.read_text(encoding='utf-8').strip() if version_path.is_file() else 'unknown'
+    data = {'created': datetime.now().isoformat(timespec='seconds'), 'version': lab_version,
             'sample': {'id': sample['sample_id'], 'path': str(sample_image.resolve().relative_to(ROOT.resolve())),
                        'sha256': sha256(sample_image), **sample_dimensions},
             'environment': inventory, 'engines': {'kitav_local_segmentation': local, 'kitav_hybrid_segmentation': hybrid, 'automatic_selection': selection,
