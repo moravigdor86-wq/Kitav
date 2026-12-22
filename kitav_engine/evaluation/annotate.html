@@ -210,6 +210,10 @@ $("save").addEventListener("click", () => {
     setStatus("לא ניתן לשמור: טביעת התמונה אינה תואמת לדוח KITAV.");
     return;
   }
+  const transcript = $("transcript").value;
+  const transcriptLines = transcript.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  while (transcriptLines.length && transcriptLines[transcriptLines.length - 1] === "") transcriptLines.pop();
+  const lineTextMapping = transcriptLines.length === boxes.length;
   const payload = {
     schema: "kitav.evaluation.reference.v1",
     human_verified: true,
@@ -220,17 +224,21 @@ $("save").addEventListener("click", () => {
       width: canvas.width,
       height: canvas.height
     },
-    text: $("transcript").value,
+    text: transcript,
     lines: boxes.map((box, index) => ({
       id: "gt_line_" + String(index + 1).padStart(4, "0"),
       reading_order: index,
-      bbox: [box.x0, box.y0, box.x1, box.y1]
+      bbox: [box.x0, box.y0, box.x1, box.y1],
+      ...(lineTextMapping ? {text: transcriptLines[index]} : {})
     })),
     annotation: {
       tool: "Kitav offline reference annotator",
       version: "1.0",
       created_at_utc: new Date().toISOString(),
-      line_geometry: "axis_aligned_boxes_in_displayed_image_pixel_coordinates"
+      line_geometry: "axis_aligned_boxes_in_displayed_image_pixel_coordinates",
+      line_text_mapping_status: lineTextMapping ? "matched_box_count" : "not_available_count_mismatch",
+      transcript_line_count: transcriptLines.length,
+      annotated_box_count: boxes.length
     }
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json;charset=utf-8"});
@@ -242,7 +250,12 @@ $("save").addEventListener("click", () => {
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(blobUrl);
-  setStatus("קובץ האמת נשמר. שמור אותו במקום פרטי יחד עם מסמך המקור.", true);
+  setStatus(
+    lineTextMapping
+      ? "קובץ האמת נשמר, כולל טקסט נפרד לכל שורה."
+      : "קובץ האמת נשמר. מספר שורות התמלול אינו תואם למספר התיבות; מדדי OCR לכל שורה לא יחושבו.",
+    true
+  );
 });
 $("reset").addEventListener("click", () => {
   if (!confirm("לאפס את הטופס ולמחוק את הסימונים והתמלול מהדף?")) return;
