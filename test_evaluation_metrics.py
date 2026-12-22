@@ -155,6 +155,32 @@ class EvaluationMetricsTests(unittest.TestCase):
             "tesseract_line_crops",
         )
 
+    def test_skipped_line_crop_with_bbox_makes_coverage_incomplete(self):
+        reference = {
+            "text": "א\nב",
+            "lines": [
+                {"bbox": [0, 0, 80, 20], "text": "א"},
+                {"bbox": [0, 30, 80, 50], "text": "ב"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "line_count_supplied": 2,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 80, 20], "text": "א"},
+                    {"status": "skipped", "bbox": [0, 30, 80, 50], "reason": "crop_missing"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        item = result["ocr_line_engines"]["heocr_line_crops"]
+        self.assertFalse(item["coverage_complete"])
+        self.assertEqual(item["text"]["not_evaluated_reference_lines"], 1)
+        self.assertEqual(item["text"]["unmatched_reference_lines"], 0)
+        self.assertEqual(result["rankings"]["line_ocr_by_lowest_cer_then_wer"], [])
+
     def test_missing_line_crop_geometry_is_not_scored_as_an_ocr_failure(self):
         reference = {
             "text": "א\nב",
