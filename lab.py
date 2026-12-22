@@ -410,10 +410,15 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
             )
         line_texts=[]
         line_errors=[]
+        max_crops = 0
+        line_count_detected = 0
+        segmentation_complete = False
         try:
             # Use crop coordinates from Kitav's segmentation; OCR each crop independently.
             from segmentation_lab.hybrid import segment_page_hybrid
             entries, diag = segment_page_hybrid(im)
+            segmentation_complete = True
+            line_count_detected = len(entries)
             crop_dir = out_dir / 'line_crops'
             crop_dir.mkdir(exist_ok=True)
             # Score all detected lines by default; set an explicit positive cap only
@@ -443,9 +448,20 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
         (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
             'page_results': results, 'line_count': len(line_texts), 'line_crops_tested': len(line_texts) + len(line_errors),
-            'line_crop_limit': max_crops, 'line_errors': line_errors,
+            'line_crop_limit': max_crops,
+            'line_count_detected': line_count_detected,
+            'line_crops_omitted_due_to_cap': max(0, line_count_detected - len(line_texts) - len([
+                row for row in line_errors if row.get('index') is not None
+            ])),
+            'line_evaluation_complete': (
+                segmentation_complete and
+                line_count_detected == len(line_texts) + len([
+                    row for row in line_errors if row.get('index') is not None
+                ])
+            ),
+            'line_errors': line_errors,
             'line_text_preview': all_text[:6000],
-            'line_reads': sorted(line_texts + line_errors, key=lambda row: row['index']),
+            'line_reads': sorted(line_texts + line_errors, key=lambda row: row.get('index', 10**9)),
             'artifacts': str(out_dir)}
 
 
