@@ -124,7 +124,8 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
     add(
         "heocr_line_crops", "heocr.text_from_line_crops", heocr.get("text_from_line_crops"),
         coverage_complete=(
-            _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
+            heocr.get("line_evaluation_complete") is True
+            and _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
             and not heocr.get("line_segmentation_error")
         ),
     )
@@ -253,7 +254,8 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
     for key, source, rows, coverage_complete in (
         (
             "heocr_line_crops", "heocr.line_reads", heocr.get("line_reads"),
-            _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
+            heocr.get("line_evaluation_complete") is True
+            and _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
             and not heocr.get("line_segmentation_error"),
         ),
         (
