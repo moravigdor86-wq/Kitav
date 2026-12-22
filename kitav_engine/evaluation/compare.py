@@ -256,6 +256,11 @@ def _benchmark_all_engines(
             "character_count": len(reference_text),
             "line_count": len(reference_lines) if isinstance(reference_lines, list) else None,
             "human_verified": bool(reference.get("human_verified", False)),
+            "evaluation_status": (
+                "reference_marked_human_verified"
+                if reference.get("human_verified") is True
+                else "reference_not_marked_human_verified"
+            ),
         },
         "ocr_engines": ocr_results,
         "line_detection_engines": line_results,
