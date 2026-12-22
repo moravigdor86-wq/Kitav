@@ -507,7 +507,7 @@ def _check_source_identity(
     prediction_sha = _validated_sha256(sample.get("sha256"), "prediction image SHA-256")
 
     if reference_sha and prediction_sha:
-        if str(reference_sha).lower() != str(prediction_sha).lower():
+        if reference_sha != prediction_sha:
             raise ValueError(
                 "reference image SHA-256 does not match the source image in lab results.json; "
                 "check that both files refer to the exact same image"
@@ -518,11 +518,34 @@ def _check_source_identity(
     else:
         status = "not_available"
 
+    reference_width = reference_image.get("width")
+    reference_height = reference_image.get("height")
+    prediction_width = sample.get("width")
+    prediction_height = sample.get("height")
+    dimensions_verified = all(
+        isinstance(value, int) and not isinstance(value, bool) and value > 0
+        for value in (reference_width, reference_height, prediction_width, prediction_height)
+    )
+    if dimensions_verified and (reference_width, reference_height) != (prediction_width, prediction_height):
+        raise ValueError(
+            "reference image dimensions do not match the EXIF-oriented source dimensions in lab results.json; "
+            "line-coordinate comparisons would be invalid"
+        )
+
     return {
         "status": status,
         "reference_sha256": reference_sha,
         "prediction_sha256": prediction_sha,
         "same_source_verified": status == "verified_match",
+        "dimensions_status": "verified_match" if dimensions_verified else "not_available",
+        "reference_dimensions": (
+            {"width": reference_width, "height": reference_height}
+            if isinstance(reference_width, int) and isinstance(reference_height, int) else None
+        ),
+        "prediction_dimensions": (
+            {"width": prediction_width, "height": prediction_height}
+            if isinstance(prediction_width, int) and isinstance(prediction_height, int) else None
+        ),
     }
 
 
