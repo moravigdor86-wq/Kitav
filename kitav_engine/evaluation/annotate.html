@@ -14,8 +14,8 @@ input[type=text],textarea{width:100%;border:1px solid #bec9d4;border-radius:7px;
 textarea{min-height:170px;resize:vertical;direction:rtl}input[type=file]{max-width:100%;font:inherit}
 button{border:1px solid #9eacba;background:#f8fafc;border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}
 button.primary{background:#174c78;color:#fff;border-color:#174c78}button:disabled{opacity:.45;cursor:not-allowed}
-.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stage{background:#e7edf3;border:1px dashed #aab7c4;border-radius:8px;min-height:180px;padding:10px;text-align:center}
-canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;margin:0 auto;cursor:crosshair;touch-action:none;background:#fff}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stage{background:#e7edf3;border:1px dashed #aab7c4;border-radius:8px;min-height:180px;max-height:68vh;padding:10px;text-align:center;overflow:auto}
+canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margin:0 auto;cursor:crosshair;touch-action:none;background:#fff}
 #empty{padding:55px 12px;color:#526170}.small{font-size:13px;color:#526170}.status{min-height:24px;font-weight:700}
 .count{font-weight:700}.good{color:#17663b}
 @media(max-width:760px){body{padding:9px}.panel{padding:11px}}
@@ -41,6 +41,14 @@ canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;margi
 <h2>2. סימון שורות</h2>
 <p>גרור עם העכבר או עם האצבע מלמעלה למטה סביב כל שורת טקסט. כל מלבן הוא שורה אחת. סמן לפי סדר הקריאה במסמך. אפשר לבטל את הסימון האחרון.</p>
 <div class="controls"><button id="undo" disabled>בטל שורה אחרונה</button><button id="clear" disabled>נקה את כל הסימונים</button><span class="count" id="lineCount">0 שורות</span></div>
+<div class="controls" style="margin-top:8px">
+  <button id="zoomOut" type="button" aria-label="הקטן תצוגה">−</button>
+  <label for="zoomRange" style="margin:0">הגדלה ביחס להתאמה למסך</label>
+  <input id="zoomRange" type="range" min="0.5" max="4" step="0.1" value="1" style="width:150px">
+  <button id="zoomIn" type="button" aria-label="הגדל תצוגה">+</button>
+  <span id="zoomValue" class="small">100%</span>
+</div>
+<p class="small">100% מתאים את התמונה לאזור התצוגה. אפשר להגדיל עד פי 4; גלול בתוך האזור כדי לנוע במסמך.</p>
 <div class="stage" style="margin-top:10px"><canvas id="canvas" hidden aria-label="תצוגת המסמך וסימון תיבות השורות"></canvas><div id="empty">בחר תמונה כדי להתחיל לסמן שורות.</div></div>
 </section>
 
@@ -74,6 +82,7 @@ const ctx = canvas.getContext("2d");
 let sourceImage = null;
 let sourceFile = null;
 let sourceHash = "";
+let zoom = 1;
 let boxes = [];
 let dragStart = null;
 let liveBox = null;
@@ -90,6 +99,23 @@ function pointFromEvent(event) {
     y: clamp((event.clientY - rect.top) * canvas.height / rect.height, canvas.height)
   };
 }
+function applyCanvasZoom() {
+  if (!sourceImage) return;
+  const stage = canvas.parentElement;
+  const availableWidth = Math.max(240, stage.clientWidth - 24);
+  const availableHeight = Math.max(240, Math.round(window.innerHeight * 0.56));
+  const fitScale = Math.min(1, availableWidth / canvas.width, availableHeight / canvas.height);
+  const scale = fitScale * zoom;
+  canvas.style.width = Math.max(1, Math.round(canvas.width * scale)) + "px";
+  canvas.style.height = Math.max(1, Math.round(canvas.height * scale)) + "px";
+  $("zoomValue").textContent = Math.round(zoom * 100) + "%";
+}
+function setZoom(value) {
+  zoom = Math.max(0.5, Math.min(4, Math.round(value * 10) / 10));
+  $("zoomRange").value = String(zoom);
+  applyCanvasZoom();
+}
+
 function updateSaveState() {
   const expected = $("sampleSha").value.trim().toLowerCase();
   const hashMismatch = Boolean(sourceHash && expected && sourceHash !== expected);
@@ -165,6 +191,9 @@ $("imageFile").addEventListener("change", async (event) => {
     canvas.height = image.naturalHeight;
     canvas.hidden = false;
     $("empty").hidden = true;
+    zoom = 1;
+    $("zoomRange").value = "1";
+    applyCanvasZoom();
     boxes = [];
     const expected = $("sampleSha").value.trim().toLowerCase();
     const hashNote = sourceHash ? "SHA-256: " + sourceHash : "לא ניתן לחשב SHA-256 בדפדפן זה; אפשר להדביק את הטביעה מדוח KITAV.";
@@ -228,6 +257,10 @@ function finishDrawing() {
 canvas.addEventListener("pointerup", finishDrawing);
 canvas.addEventListener("pointercancel", finishDrawing);
 $("undo").addEventListener("click", () => { boxes.pop(); setStatus("הסימון האחרון הוסר."); redraw(); });
+$("zoomRange").addEventListener("input", () => setZoom(Number($("zoomRange").value)));
+$("zoomOut").addEventListener("click", () => setZoom(zoom - 0.1));
+$("zoomIn").addEventListener("click", () => setZoom(zoom + 0.1));
+window.addEventListener("resize", applyCanvasZoom);
 $("clear").addEventListener("click", () => { boxes = []; setStatus("כל הסימונים הוסרו."); redraw(); });
 $("verified").addEventListener("change", updateSaveState);
 $("transcript").addEventListener("input", updateSaveState);
@@ -288,6 +321,7 @@ $("save").addEventListener("click", () => {
 $("reset").addEventListener("click", () => {
   if (!confirm("לאפס את הטופס ולמחוק את הסימונים והתמלול מהדף?")) return;
   sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; dragStart = null; liveBox = null;
+  zoom = 1; $("zoomRange").value = "1"; $("zoomValue").textContent = "100%";
   $("imageFile").value = ""; $("sampleSha").value = ""; $("transcript").value = ""; $("verified").checked = false;
   $("imageMeta").textContent = ""; canvas.hidden = true; $("empty").hidden = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
