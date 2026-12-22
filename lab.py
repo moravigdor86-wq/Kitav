@@ -431,7 +431,8 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
             'page_results': results, 'line_count': len(line_texts), 'line_crops_tested': len(line_texts) + len(line_errors),
             'line_crop_limit': int(os.environ.get('KITAV_LAB_MAX_LINE_CROPS', '24')), 'line_errors': line_errors,
-            'line_text_preview': all_text[:6000], 'artifacts': str(out_dir)}
+            'line_text_preview': all_text[:6000], 'line_reads': line_texts,
+            'artifacts': str(out_dir)}
 
 
 def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | None = None) -> dict[str, Any]:
