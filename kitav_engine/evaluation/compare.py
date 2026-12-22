@@ -191,6 +191,21 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
     return candidates
 
 
+def _has_complete_line_geometry(rows: Any, expected_count: Any) -> bool:
+    """Return true only when every expected OCR crop has a usable source box."""
+    if not isinstance(rows, list):
+        return False
+    try:
+        expected = len(rows) if expected_count is None else int(expected_count)
+    except (TypeError, ValueError):
+        return False
+    usable_count = sum(
+        isinstance(row, dict) and (row.get("bbox") is not None or row.get("polygon") is not None)
+        for row in rows
+    )
+    return expected >= 0 and usable_count >= expected
+
+
 def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Collect OCR text associated with detected line geometry from each reader."""
     heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
@@ -200,14 +215,12 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
     for key, source, rows, coverage_complete in (
         (
             "heocr_line_crops", "heocr.line_reads", heocr.get("line_reads"),
-            isinstance(heocr.get("line_reads"), list)
-            and len(heocr.get("line_reads", [])) >= int(heocr.get("line_count_supplied") or len(heocr.get("line_reads", [])))
+            _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
             and not heocr.get("line_segmentation_error"),
         ),
         (
             "heocr_on_r4d_crops", "heocr.r4d_line_reads", heocr.get("r4d_line_reads"),
-            isinstance(heocr.get("r4d_line_reads"), list)
-            and len(heocr.get("r4d_line_reads", [])) >= int(heocr.get("r4d_line_count_supplied") or len(heocr.get("r4d_line_reads", [])))
+            _has_complete_line_geometry(heocr.get("r4d_line_reads"), heocr.get("r4d_line_count_supplied"))
             and not heocr.get("r4d_line_read_error"),
         ),
         (
