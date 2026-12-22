@@ -671,7 +671,12 @@ def _render_html_report(result: dict[str, Any]) -> str:
         sections.append(
             '<section><h2>תוצאות השוואה</h2>'
             f'<p>CER: <b>{rate(text_metrics.get("cer"))}</b> · WER: <b>{rate(text_metrics.get("wer"))}</b></p>'
-            f'<p>Line F1: <b>{float(line_metrics.get("f1", 0)) * 100:.2f}%</b></p></section>'
+            + (
+                f'<p>Line F1: <b>{float(line_metrics["f1"]) * 100:.2f}%</b></p>'
+                if "f1" in line_metrics
+                else '<p>Line F1: <b>לא זמין — לא סופקו תיבות שורות</b></p>'
+            )
+            + '</section>'
         )
 
     sections.append(
