@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from kitav_engine.evaluation.compare import _adapt_prediction
+from kitav_engine.evaluation.compare import _adapt_prediction, _benchmark_all_engines
 from kitav_engine.evaluation.metrics import (
     bbox_iou,
     character_error_rate,
@@ -14,6 +14,86 @@ from kitav_engine.evaluation.metrics import (
 
 
 class EvaluationMetricsTests(unittest.TestCase):
+    def test_benchmark_compares_every_ocr_and_segmentation_engine(self):
+        reference = {
+            "human_verified": True,
+            "text": "ברוך הבא",
+            "lines": [
+                {"bbox": [0, 0, 100, 20]},
+                {"bbox": [0, 30, 100, 50]},
+            ],
+        }
+        engines = {
+            "automatic_selection": {"selected_engine": "hybrid_multiview"},
+            "heocr": {
+                "text_from_line_crops": "ברוך הבא",
+                "whole_page": {"text": "ברוך"},
+                "r4d_line_reads": [
+                    {"status": "success", "text": "ברוך הבא"},
+                ],
+            },
+            "tesseract": {
+                "page_results": {
+                    "page_psm_6": {"text": "ברוך הבא"},
+                    "page_psm_4": {"text": "ברוך"},
+                },
+                "line_text_preview": "ברוך",
+            },
+            "kitav_local_segmentation": {
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20]},
+                    {"bbox": [0, 30, 100, 50]},
+                ],
+            },
+            "kitav_hybrid_segmentation": {
+                "predictions": [
+                    {"bbox": [1, 0, 99, 20]},
+                    {"bbox": [0, 31, 100, 49]},
+                ],
+            },
+            "r4d": {
+                "geometry": {
+                    "lines": [
+                        {"polygon": [[0, 0], [100, 0], [100, 20], [0, 20]]},
+                        {"polygon": [[0, 30], [100, 30], [100, 50], [0, 50]]},
+                    ],
+                },
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        self.assertIn("heocr_line_crops", result["ocr_engines"])
+        self.assertIn("heocr_whole_page", result["ocr_engines"])
+        self.assertIn("tesseract_page_psm_6", result["ocr_engines"])
+        self.assertIn("tesseract_page_psm_4", result["ocr_engines"])
+        self.assertIn("tesseract_line_crops", result["ocr_engines"])
+        self.assertEqual(result["ocr_engines"]["heocr_line_crops"]["cer"]["rate"], 0.0)
+        self.assertEqual(result["rankings"]["ocr_by_lowest_cer_then_wer"][0], "heocr_line_crops")
+
+        self.assertAlmostEqual(result["line_detection_engines"]["kitav_local"]["f1"], 1.0)
+        self.assertAlmostEqual(result["line_detection_engines"]["kitav_hybrid"]["f1"], 1.0)
+        self.assertAlmostEqual(result["line_detection_engines"]["r4d_geometry"]["f1"], 1.0)
+        self.assertEqual(result["automatic_selection"]["selected_line_detection_result"], "kitav_hybrid")
+        self.assertTrue(result["reference"]["human_verified"])
+
+    def test_multi_engine_report_contains_metrics_but_not_transcripts(self):
+        reference = {"text": "תמלול אמת", "lines": []}
+        engines = {
+            "heocr": {"text_from_line_crops": "תמלול סודי"},
+            "kitav_local_segmentation": {"predictions": []},
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        encoded = str(result)
+
+        self.assertNotIn("תמלול אמת", encoded)
+        self.assertNotIn("תמלול סודי", encoded)
+        self.assertIn("cer", encoded)
+        self.assertIn("line_detection_engines", encoded)
+
     def test_lab_results_json_is_used_without_manual_text_copying(self):
         report = {
             "engines": {
