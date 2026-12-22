@@ -335,24 +335,12 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
     with Image.open(image_path) as im:
         im = ImageOps.exif_transpose(im).convert('RGB')
         for psm in [6, 4]:
-            try:
-                config = f'--oem 1 --psm {psm}'
-                text = pytesseract.image_to_string(im, lang='heb', config=config, timeout=35)
-                data = pytesseract.image_to_data(im, lang='heb', config=config, output_type=Output.DICT, timeout=35)
-                confs = []
-                for val in data.get('conf', []):
-                    try:
-                        v = float(val)
-                        if v >= 0: confs.append(v)
-                    except Exception: pass
-                results[f'page_psm_{psm}'] = {
-                    'text': text, 'char_count': len(''.join(text.split())),
-                    'word_count': len([x for x in text.split() if x]),
-                    'mean_confidence': round(sum(confs)/len(confs), 2) if confs else None,
-                    'confidence_is_not_accuracy': True, 'error': None}
-            except Exception as exc:
-                results[f'page_psm_{psm}'] = {'error': f'{type(exc).__name__}: {exc}'}
-            (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
+            results[f'page_psm_{psm}'] = read_tesseract_page(
+                pytesseract, Output.DICT, im, psm, timeout=35
+            )
+            (out_dir/'page_ocr.json').write_text(
+                json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8'
+            )
         line_texts=[]
         line_errors=[]
         try:
