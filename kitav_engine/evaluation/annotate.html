@@ -44,7 +44,7 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
 
 <section class="panel">
 <h2>2. סימון שורות</h2>
-<p>גרור עם העכבר או עם האצבע מלמעלה למטה סביב כל שורת טקסט. כל מלבן הוא שורה אחת. סמן לפי סדר הקריאה במסמך. אפשר לבטל את הסימון האחרון.</p>
+<p>גרור עם העכבר או עם האצבע מלמעלה למטה סביב כל שורת טקסט. כל מלבן הוא שורה אחת. סמן לפי סדר הקריאה במסמך. אפשר לבטל את הסימון האחרון, למחוק שורה בודדת או לשנות את סדר השורות ברשימה שמתחת לתמונה. לאחר מחיקה או שינוי סדר, עדכן גם את סדר השורות בתמלול.</p>
 <div class="controls"><button id="undo" disabled>בטל שורה אחרונה</button><button id="clear" disabled>נקה את כל הסימונים</button><span class="count" id="lineCount">0 שורות</span></div>
 <div class="controls" style="margin-top:8px">
   <button id="zoomOut" type="button" aria-label="הקטן תצוגה">−</button>
@@ -55,7 +55,7 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
 </div>
 <p class="small">100% מתאים את התמונה לאזור התצוגה. אפשר להגדיל עד פי 4; גלול בתוך האזור כדי לנוע במסמך.</p>
 <div class="stage" style="margin-top:10px"><canvas id="canvas" hidden aria-label="תצוגת המסמך וסימון תיבות השורות"></canvas><div id="empty">בחר תמונה כדי להתחיל לסמן שורות.</div></div>
-<div id="lineList" class="line-list" aria-label="רשימת השורות המסומנות"></div>
+<div id="lineList" class="line-list" aria-label="רשימת השורות המסומנות"><p class="small">אין שורות מסומנות עדיין.</p></div>
 </section>
 
 <section class="panel">
@@ -402,7 +402,7 @@ $("save").addEventListener("click", () => {
   setStatus(
     lineTextMapping
       ? "קובץ האמת נשמר, כולל טקסט נפרד לכל שורה."
-      : "קובץ האמת נשמר. מספר שורות התמלול אינו תואם למספר התיבות; מדדי OCR לכל שורה לא יחושבו.",
+      : "קובץ האמת נשמר. מספר שורות התמלול אינו תואם למספר התיבות או קיימת שורה ריקה; מדדי OCR לכל שורה לא יחושבו.",
     true
   );
 });
