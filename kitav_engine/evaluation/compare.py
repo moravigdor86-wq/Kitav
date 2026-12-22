@@ -101,6 +101,183 @@ def _adapt_prediction(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str
     return adapted, sources
 
 
+def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Collect independent OCR readings from the lab report, never mixing engines."""
+    heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
+    tesseract = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
+    pages = tesseract.get("page_results") if isinstance(tesseract.get("page_results"), dict) else {}
+
+    candidates: dict[str, dict[str, str]] = {}
+
+    def add(key: str, source: str, value: Any) -> None:
+        if isinstance(value, str) and value.strip():
+            candidates[key] = {"source": source, "text": value}
+
+    add("heocr_line_crops", "heocr.text_from_line_crops", heocr.get("text_from_line_crops"))
+    whole_page = heocr.get("whole_page")
+    if isinstance(whole_page, dict):
+        add("heocr_whole_page", "heocr.whole_page.text", whole_page.get("text"))
+
+    r4d_reads = heocr.get("r4d_line_reads")
+    if isinstance(r4d_reads, list):
+        r4d_text = "\n".join(
+            str(row.get("text") or "")
+            for row in r4d_reads
+            if isinstance(row, dict) and row.get("status") == "success"
+        )
+        add("heocr_on_r4d_crops", "heocr.r4d_line_reads", r4d_text)
+
+    for psm in (6, 4):
+        row = pages.get(f"page_psm_{psm}")
+        if isinstance(row, dict):
+            add(f"tesseract_page_psm_{psm}", f"tesseract.page_results.page_psm_{psm}.text", row.get("text"))
+    add("tesseract_line_crops", "tesseract.line_text_preview", tesseract.get("line_text_preview"))
+    return candidates
+
+
+def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Collect independent line detections from Kitav and R4d geometry."""
+    candidates: dict[str, dict[str, Any]] = {}
+    for key, source in (
+        ("kitav_local", "kitav_local_segmentation"),
+        ("kitav_hybrid", "kitav_hybrid_segmentation"),
+    ):
+        container = engines.get(source)
+        if not isinstance(container, dict) or not isinstance(container.get("predictions"), list):
+            continue
+        raw = container["predictions"]
+        lines = [
+            row for row in raw
+            if isinstance(row, dict) and (row.get("bbox") is not None or row.get("polygon") is not None)
+        ]
+        candidates[key] = {
+            "source": f"{source}.predictions",
+            "lines": lines,
+            "ignored_records_without_geometry": len(raw) - len(lines),
+        }
+
+    r4d = engines.get("r4d")
+    geometry = r4d.get("geometry") if isinstance(r4d, dict) else None
+    raw_r4d_lines = geometry.get("lines") if isinstance(geometry, dict) else None
+    if isinstance(raw_r4d_lines, list):
+        lines = [
+            row for row in raw_r4d_lines
+            if isinstance(row, dict) and (row.get("bbox") is not None or row.get("polygon") is not None)
+        ]
+        candidates["r4d_geometry"] = {
+            "source": "r4d.geometry.lines",
+            "lines": lines,
+            "ignored_records_without_geometry": len(raw_r4d_lines) - len(lines),
+        }
+
+    # HeOCR may have evaluated crops cut from R4d geometry even if the separate
+    # R4d worker record did not retain a top-level geometry object.
+    heocr = engines.get("heocr")
+    r4d_reads = heocr.get("r4d_line_reads") if isinstance(heocr, dict) else None
+    if isinstance(r4d_reads, list) and "r4d_geometry" not in candidates:
+        lines = [
+            row for row in r4d_reads
+            if isinstance(row, dict) and (row.get("bbox") is not None or row.get("polygon") is not None)
+        ]
+        if lines:
+            candidates["r4d_geometry"] = {
+                "source": "heocr.r4d_line_reads",
+                "lines": lines,
+                "ignored_records_without_geometry": len(r4d_reads) - len(lines),
+            }
+    return candidates
+
+
+def _benchmark_all_engines(
+    reference: dict[str, Any],
+    engines: dict[str, Any],
+    *,
+    iou_threshold: float,
+    ignore_whitespace: bool,
+) -> dict[str, Any]:
+    """Evaluate every available OCR and line engine against the same local truth."""
+    reference_text = reference.get("text")
+    if not isinstance(reference_text, str):
+        raise ValueError("reference must contain a string field named 'text'")
+
+    ocr_results: dict[str, Any] = {}
+    ocr_candidates = _collect_ocr_candidates(engines)
+    for key, candidate in ocr_candidates.items():
+        scores = evaluate_document_payloads(
+            {"text": reference_text},
+            {"text": candidate["text"]},
+            ignore_whitespace=ignore_whitespace,
+        )["text"]
+        ocr_results[key] = {
+            "source": candidate["source"],
+            "status": "evaluated",
+            "character_count": len(candidate["text"]),
+            **scores,
+        }
+
+    line_results: dict[str, Any] = {}
+    reference_lines = reference.get("lines")
+    line_candidates = _collect_line_candidates(engines)
+    if isinstance(reference_lines, list):
+        for key, candidate in line_candidates.items():
+            line_results[key] = {
+                "source": candidate["source"],
+                "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
+                **__import__("kitav_engine.evaluation.metrics", fromlist=["line_detection_metrics"]).line_detection_metrics(
+                    reference_lines, candidate["lines"], iou_threshold=iou_threshold
+                ),
+            }
+    else:
+        line_results["status"] = "not_available"
+        line_results["reason"] = "reference JSON has no lines array"
+
+    automatic = engines.get("automatic_selection")
+    automatic = automatic if isinstance(automatic, dict) else {}
+    selected_engine = automatic.get("selected_engine")
+    selected_line_key = {
+        "hybrid_multiview": "kitav_hybrid",
+        "hybrid_multiview_low_confidence": "kitav_hybrid",
+        "legacy_local_fallback": "kitav_local",
+    }.get(selected_engine)
+
+    ocr_ranking = sorted(
+        (key for key, value in ocr_results.items() if value["text"]["cer"]["defined"]),
+        key=lambda key: (ocr_results[key]["text"]["cer"]["rate"], ocr_results[key]["text"]["wer"]["rate"]
+                         if ocr_results[key]["text"]["wer"]["defined"] else float("inf")),
+    )
+    line_ranking = sorted(
+        (key for key, value in line_results.items() if isinstance(value, dict) and "f1" in value),
+        key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
+    )
+
+    return {
+        "schema": "kitav.multi_engine_benchmark.v1",
+        "reference": {
+            "character_count": len(reference_text),
+            "line_count": len(reference_lines) if isinstance(reference_lines, list) else None,
+            "human_verified": bool(reference.get("human_verified", False)),
+        },
+        "ocr_engines": ocr_results,
+        "line_detection_engines": line_results,
+        "rankings": {
+            "ocr_by_lowest_cer_then_wer": ocr_ranking,
+            "line_detection_by_highest_f1": line_ranking,
+        },
+        "automatic_selection": {
+            "selected_engine": selected_engine,
+            "selected_line_detection_result": selected_line_key,
+            "selected_result_available": selected_line_key in line_results if selected_line_key else False,
+        },
+        "interpretation": {
+            "lower_cer_wer_is_better": True,
+            "higher_line_f1_is_better": True,
+            "line_f1_method": "axis_aligned_bbox_iou_not_pixel_mask_f1",
+            "r3h_note": "R3h recognition is intentionally not ranked as human handwriting OCR; its current declared scope is synthetic-font/handwriting-style diagnostic use.",
+            "privacy": "The metrics report contains no reference or predicted transcript text.",
+        },
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Compare local OCR text and line boxes against human-verified reference data."
@@ -125,6 +302,12 @@ def main(argv: list[str] | None = None) -> int:
             ignore_whitespace=args.ignore_whitespace,
         )
         result["prediction_sources"] = prediction_sources
+        if prediction_sources.get("format") == "kitav_lab_results_json":
+            result["multi_engine_benchmark"] = _benchmark_all_engines(
+                reference, raw_prediction["engines"],
+                iou_threshold=args.iou_threshold,
+                ignore_whitespace=args.ignore_whitespace,
+            )
     except (TypeError, ValueError) as exc:
         parser.error(str(exc))
 
