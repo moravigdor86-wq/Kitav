@@ -619,14 +619,12 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 else:
                     status_label = "לא נמצאה תיבה"
                 iou = line.get("bbox_iou")
+                iou_cell = f"<td>{float(iou) * 100:.1f}%</td>" if iou is not None else "<td>—</td>"
                 per_line_rows.append(
-                    "<tr>"
-                    f"<td>{esc(engine_key)}</td>"
+                    f"<tr><td>{esc(engine_key)}</td>"
                     f"<td>{int(line.get('reference_index', 0)) + 1}</td>"
                     f"<td>{esc(status_label)}</td>"
-                    f"<td>{float(iou) * 100:.1f}%" if iou is not None else "<td>—</td>"
-                    f"<td>{rate(cer)}</td><td>{rate(wer)}</td>"
-                    "</tr>"
+                    f"{iou_cell}<td>{rate(cer)}</td><td>{rate(wer)}</td></tr>"
                 )
         if per_line_rows:
             truncated_note = (
