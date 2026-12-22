@@ -18,6 +18,8 @@ class OfflineAnnotationToolTests(unittest.TestCase):
         self.assertIn('human_verified: true', source)
         self.assertIn('crypto.subtle.digest("SHA-256"', source)
         self.assertIn('bbox: [box.x0, box.y0, box.x1, box.y1]', source)
+        self.assertIn('transcriptLines.length === boxes.length', source)
+        self.assertIn('text: transcriptLines[index]', source)
         self.assertIn('type:"application/json;charset=utf-8"', source)
 
     def test_annotator_does_not_call_remote_network_apis(self):
