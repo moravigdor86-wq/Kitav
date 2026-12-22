@@ -41,6 +41,14 @@ python lab.py run --image "נתיב\\לקובץ.png"
 - משקולות R4d/A1/R3h מסומנות במניפסט כלא מפורסמות/אחסון פרטי. הסקריפטים אינם מנסים להוריד אותן מהפניות DOI ארכיוניות.
 - BLLA ו-BiblIA_01 מתועדים כחלופות ציבוריות במניפסט. אין משקולות מודל בתוך המאגר; יש לאמת רישיון ו-SHA-256 לפני התקנה.
 
+איחוד מדדים של כמה עמודים
+--------------------------
+לאחר יצירת evaluation.json לכל עמוד מאומת אפשר לקבל דוח מאוחד:
+
+python -m kitav_engine.evaluation.aggregate results\page1\evaluation.json results\page2\evaluation.json --output results\aggregate.json
+
+הפקודה יוצרת aggregate.json ו-aggregate.html. CER/WER מחושבים לפי סך השגיאות וסך יחידות האמת, ו-Line F1 מחושב מסכומי TP/FP/FN. רק עמודים שסומנו human_verified=true משתתפים במדדים. מנוע שחסר באחד העמודים המאומתים לא יקבל דירוג כולל. הדוח המאוחד אינו מכיל את התמלולים.
+
 הערכת OCR על מסמך אמיתי
 -----------------------
 1. הרץ: python lab.py run --image "C:\Documents\page.png"
