@@ -7,6 +7,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -62,6 +64,41 @@ class FakeHeOCRModels:
 
 
 class HeOCRWorkerTests(unittest.TestCase):
+    def test_missing_tsv_config_gets_a_local_overlay_without_touching_installation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tessdata = root / "tessdata"
+            tessdata.mkdir()
+            (tessdata / "heb.traineddata").write_bytes(b"synthetic-hebrew-model")
+            overlay_root = root / "kitav" / "models" / "tesseract-tsv-overlay"
+
+            def fake_run(command, **kwargs):
+                if command[-1] == "--list-langs":
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=f'List of available languages in "{tessdata}" (1):\nheb\n',
+                        stderr="",
+                    )
+                output_base = Path(command[2])
+                output_base.with_suffix(".tsv").write_text(
+                    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n",
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+                report = MODULE.prepare_tesseract_tsv_support("fake-tesseract", overlay_root)
+
+            self.assertEqual(report["status"], "ready_overlay")
+            overlay = Path(report["overlay_dir"])
+            self.assertTrue((overlay / "heb.traineddata").is_file())
+            self.assertTrue((overlay / "configs" / "tsv").is_file())
+            self.assertIn(
+                "tessedit_create_tsv",
+                (overlay / "configs" / "tsv").read_text(encoding="ascii"),
+            )
+            self.assertFalse((tessdata / "configs").exists())
+
     def test_whole_page_and_all_line_crops_are_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -86,6 +123,7 @@ class HeOCRWorkerTests(unittest.TestCase):
             self.assertFalse(result["model_inventory"]["page_reader_ready"])
             self.assertFalse(fake.calls[0]["kwargs"]["handwriting_auto_page"])
             self.assertTrue(fake.calls[1]["kwargs"]["handwriting_auto_line"])
+            self.assertFalse(fake.calls[1]["kwargs"]["crnn_word_confidence"])
             self.assertEqual(fake.calls[1]["kwargs"]["ocr_lang"], "heb")
             self.assertTrue((out / "whole_page.json").is_file())
             self.assertTrue((out / "whole_page.alto.xml").is_file())
