@@ -160,7 +160,7 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
         )
         add(
             "tesseract_line_crops", "tesseract.line_reads", complete_line_text,
-            coverage_complete=tesseract.get("line_evaluation_complete", True) is True,
+            coverage_complete=tesseract.get("line_evaluation_complete", False) is True,
         )
     else:
         # Older reports may only have the 6,000-character preview. Keep it visible,
