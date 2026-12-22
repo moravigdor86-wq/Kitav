@@ -25,7 +25,7 @@
 
 ## תהליך עבודה למסמך אמיתי
 
-1. הרץ את המסמך במעבדה: `python lab.py run --image "C:\\Documents\\page.png"`.
+1. הרץ את המסמך במעבדה: `python lab.py run --image "C:\Documents\page.png"`.
 2. פתח בדפדפן את `kitav_engine/evaluation/annotate.html` מהעותק המקומי של המאגר.
 3. בחר את אותו קובץ תמונה ששימש להרצה. העתק את `sample.sha256` מתוך `results.json` לשדה SHA-256 בכלי הסימון.
 4. סמן כל שורת טקסט בתיבה נפרדת, לפי סדר הקריאה, והקלד את התמלול לאחר בדיקה מול המקור.
@@ -33,7 +33,7 @@
 6. הרץ את ההשוואה:
 
 ~~~bash
-python -m kitav_engine.evaluation.compare reference.json results/<run>/results.json --output results/<run>/evaluation.json
+python -m kitav_engine.evaluation.compare reference.json results/RUN_ID/results.json --output results/RUN_ID/evaluation.json
 ~~~
 
 הפקודה שומרת שני קבצים: `evaluation.json` עם כל המדדים, ו-`evaluation.html` עם טבלאות קריאות, דירוגי המנועים וסיכום בחירת הנתב. פתח את קובץ ה-HTML בדפדפן; הוא מקומי ואינו טוען משאבים חיצוניים.
