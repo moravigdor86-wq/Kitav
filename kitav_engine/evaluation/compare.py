@@ -600,10 +600,47 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 "<tr>"
                 f"<td>{esc(key)}</td><td>{rate(cer)}</td><td>{rate(wer)}</td>"
                 f"<td>{count(metrics.get('matched_reference_lines')) if metrics else '—'} / {count(metrics.get('unmatched_reference_lines')) if metrics else '—'} / {count(metrics.get('not_evaluated_reference_lines')) if metrics else '—'}</td>"
-                f"<td>{float(detection['f1']) * 100:.2f}%" if "f1" in detection else f"<span class='muted'>{esc(detection.get('reason', 'לא זמין'))}</span>"
+                f"<td>{float(detection['f1']) * 100:.2f}%</td>" if "f1" in detection else f"<td><span class='muted'>{esc(detection.get('reason', 'לא זמין'))}</span></td>"
                 f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
                 "</tr>"
             )
+        per_line_rows = []
+        for engine_key, item in (benchmark.get("ocr_line_engines") or {}).items():
+            metrics = item.get("text") if isinstance(item, dict) else {}
+            metrics = metrics if isinstance(metrics, dict) else {}
+            for line in (metrics.get("per_line") or [])[:200]:
+                cer = line.get("cer") if isinstance(line.get("cer"), dict) else {}
+                wer = line.get("wer") if isinstance(line.get("wer"), dict) else {}
+                status = line.get("status", "evaluated")
+                if status == "not_evaluated":
+                    status_label = "לא הורצה"
+                elif line.get("matched"):
+                    status_label = "הותאמה"
+                else:
+                    status_label = "לא נמצאה תיבה"
+                iou = line.get("bbox_iou")
+                per_line_rows.append(
+                    "<tr>"
+                    f"<td>{esc(engine_key)}</td>"
+                    f"<td>{int(line.get('reference_index', 0)) + 1}</td>"
+                    f"<td>{esc(status_label)}</td>"
+                    f"<td>{float(iou) * 100:.1f}%" if iou is not None else "<td>—</td>"
+                    f"<td>{rate(cer)}</td><td>{rate(wer)}</td>"
+                    "</tr>"
+                )
+        if per_line_rows:
+            truncated_note = (
+                "<p class='hint'>מוצגות עד 200 שורות לכל מנוע; רשימת המדדים המלאה נמצאת בקובץ JSON.</p>"
+            )
+            sections.append(
+                '<section><h2>פירוט שגיאות לפי שורה</h2>'
+                '<p class="hint">הטבלה מזהה את מספר השורה ואת תוצאת המדידה בלבד; תוכן התמלול נשאר מחוץ לדוח.</p>'
+                '<table><thead><tr><th>מנוע</th><th>שורת אמת</th><th>מצב</th><th>IoU</th><th>CER</th><th>WER</th></tr></thead>'
+                f'<tbody>{"".join(per_line_rows)}</tbody></table>'
+                + truncated_note
+                + '</section>'
+            )
+
         sections.append(
             '<section><h2>השוואת OCR לפי שורה</h2>'
             '<p class="hint">השורות משויכות לתיבות האמת לפי חפיפה גאומטרית. קריאה ריקה נספרת כשגיאה.</p>'
