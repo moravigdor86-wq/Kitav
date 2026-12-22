@@ -138,6 +138,23 @@ async function digestFile(file) {
 $("imageFile").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
+
+  // Never carry a transcript or verification state across source images.
+  sourceImage = null;
+  sourceFile = null;
+  sourceHash = "";
+  boxes = [];
+  dragStart = null;
+  liveBox = null;
+  $("transcript").value = "";
+  $("verified").checked = false;
+  $("imageMeta").textContent = "";
+  canvas.hidden = true;
+  $("empty").hidden = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  updateSaveState();
+  setStatus("טוען את המסמך המקומי...");
+
   const url = URL.createObjectURL(file);
   const image = new Image();
   image.onload = async () => {
@@ -162,6 +179,13 @@ $("imageFile").addEventListener("change", async (event) => {
   };
   image.onerror = () => {
     URL.revokeObjectURL(url);
+    sourceImage = null;
+    sourceFile = null;
+    sourceHash = "";
+    boxes = [];
+    canvas.hidden = true;
+    $("empty").hidden = false;
+    updateSaveState();
     setStatus("לא ניתן לפתוח את התמונה בדפדפן הזה. נסה PNG או JPEG.");
   };
   image.src = url;
