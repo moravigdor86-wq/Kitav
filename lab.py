@@ -420,7 +420,11 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
                     line_texts.append({'index': i, 'bbox': entry['bbox'], 'text': txt.strip(),
                                        'crop': str(crop_path.relative_to(ROOT))})
                 except Exception as exc:
-                    line_errors.append({'index': i, 'error': f'{type(exc).__name__}: {exc}'})
+                    line_errors.append({
+                        'index': i, 'bbox': entry.get('bbox'), 'text': '',
+                        'status': 'error', 'error': f'{type(exc).__name__}: {exc}',
+                        'crop': str(crop_path.relative_to(ROOT)),
+                    })
             (out_dir/'lines.json').write_text(json.dumps({'segmentation_diagnostics': diag,
                 'lines': line_texts, 'errors': line_errors}, ensure_ascii=False, indent=2), encoding='utf-8')
         except Exception as exc:
@@ -431,7 +435,8 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
             'page_results': results, 'line_count': len(line_texts), 'line_crops_tested': len(line_texts) + len(line_errors),
             'line_crop_limit': int(os.environ.get('KITAV_LAB_MAX_LINE_CROPS', '24')), 'line_errors': line_errors,
-            'line_text_preview': all_text[:6000], 'line_reads': line_texts,
+            'line_text_preview': all_text[:6000],
+            'line_reads': sorted(line_texts + line_errors, key=lambda row: row['index']),
             'artifacts': str(out_dir)}
 
 
