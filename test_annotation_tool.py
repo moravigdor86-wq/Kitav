@@ -13,6 +13,11 @@ class OfflineAnnotationToolTests(unittest.TestCase):
         source = ANNOTATOR.read_text(encoding="utf-8")
         self.assertIn('id="imageFile"', source)
         self.assertIn('id="canvas"', source)
+        self.assertIn('id="zoomRange"', source)
+        self.assertIn('id="zoomIn"', source)
+        self.assertIn('id="zoomOut"', source)
+        self.assertIn("function applyCanvasZoom()", source)
+        self.assertIn("clientX - rect.left", source)
         self.assertIn('id="transcript"', source)
         self.assertIn('id="verified"', source)
         self.assertIn('human_verified: true', source)
@@ -23,6 +28,10 @@ class OfflineAnnotationToolTests(unittest.TestCase):
         self.assertIn('$("transcript").value = "";', source)
         self.assertIn('$("verified").checked = false;', source)
         self.assertIn('sourceImage = null;', source)
+        self.assertIn('let imageLoadToken = 0;', source)
+        self.assertIn('if (loadToken !== imageLoadToken)', source)
+        self.assertIn('updateSaveState();', source)
+        self.assertIn('transcriptLines.every(line => line.trim().length > 0)', source)
         self.assertIn('type:"application/json;charset=utf-8"', source)
 
     def test_annotator_does_not_call_remote_network_apis(self):
