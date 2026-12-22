@@ -36,6 +36,11 @@ class EvaluationMetricsTests(unittest.TestCase):
             "heocr": {
                 "text_from_line_crops": "ברוך הבא",
                 "whole_page": {"text": "ברוך"},
+                "line_count_supplied": 2,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
+                    {"status": "success", "bbox": [0, 30, 100, 50], "text": "הבא"},
+                ],
                 "r4d_line_reads": [
                     {"status": "success", "text": "ברוך הבא"},
                 ],
