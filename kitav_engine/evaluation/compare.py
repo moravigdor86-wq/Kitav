@@ -263,7 +263,7 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
         ),
         (
             "tesseract_line_crops", "tesseract.line_reads", tesseract.get("line_reads"),
-            tesseract.get("line_evaluation_complete", True) is True,
+            tesseract.get("line_evaluation_complete", False) is True,
         ),
     ):
         if not isinstance(rows, list):
