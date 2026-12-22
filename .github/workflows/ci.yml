@@ -37,6 +37,16 @@ jobs:
           $encoded = ($parts | ForEach-Object { (Get-Content -Raw $_.FullName).Trim() }) -join ''
           [IO.File]::WriteAllBytes('kitav-source-ci.tar.xz', [Convert]::FromBase64String($encoded))
           tar -xJf kitav-source-ci.tar.xz
+      - name: Upload unpacked source for Windows inspection
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitav-source-windows-inspection
+          path: |
+            .
+            !.git/**
+          if-no-files-found: error
+          retention-days: 1
       - name: Install synthetic test dependencies
         run: |
           python -m pip install --upgrade pip
