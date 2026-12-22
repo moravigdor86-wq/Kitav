@@ -191,6 +191,36 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertNotIn("transcript", page.lower())
         self.assertIn("מדדי CER/WER", page)
 
+    def test_cli_accepts_html_output_path_and_keeps_json_sidecar(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report_path = root / "page.json"
+            html_path = root / "aggregate.html"
+            json_path = root / "aggregate.json"
+            report_path.write_text(
+                json.dumps(_report(
+                    human_verified=True, chars=20,
+                    tesseract_edits=0, tesseract_units=20,
+                    line_tp=2, line_fp=0, line_fn=0,
+                    heocr_line_edits=0, heocr_line_units=20,
+                )),
+                encoding="utf-8",
+            )
+
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                exit_code = aggregate_main([str(report_path), "--output", str(html_path)])
+
+            self.assertEqual(exit_code, 0)
+            self.assertIn("<!doctype html>", html_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                json.loads(json_path.read_text(encoding="utf-8"))["schema"],
+                "kitav.evaluation.aggregate.v1",
+            )
+            response = json.loads(stdout.getvalue())
+            self.assertEqual(response["report"], str(json_path.resolve()))
+            self.assertEqual(response["html_report"], str(html_path.resolve()))
+
     def test_cli_writes_json_and_html_sidecar(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
