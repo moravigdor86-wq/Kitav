@@ -278,7 +278,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
     for key, item in result.get("ocr_line_engines", {}).items():
         line_ocr_rows.append(
             f"<tr><td>{esc(key)}</td><td>{_rate(item.get('cer'))}</td><td>{_rate(item.get('wer'))}</td>"
-            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}</td></tr>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}; חסרים: {item.get('pages_missing', 0)}</td></tr>"
         )
     document_rows = []
     for doc in result.get("documents", []):
