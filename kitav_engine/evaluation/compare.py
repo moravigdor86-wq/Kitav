@@ -113,11 +113,21 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, str]
 
     candidates: dict[str, dict[str, str]] = {}
 
-    def add(key: str, source: str, value: Any) -> None:
+    def add(key: str, source: str, value: Any, *, coverage_complete: bool = True) -> None:
         if isinstance(value, str) and value.strip():
-            candidates[key] = {"source": source, "text": value}
+            candidates[key] = {
+                "source": source,
+                "text": value,
+                "coverage_complete": coverage_complete,
+            }
 
-    add("heocr_line_crops", "heocr.text_from_line_crops", heocr.get("text_from_line_crops"))
+    add(
+        "heocr_line_crops", "heocr.text_from_line_crops", heocr.get("text_from_line_crops"),
+        coverage_complete=(
+            _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
+            and not heocr.get("line_segmentation_error")
+        ),
+    )
     whole_page = heocr.get("whole_page")
     if isinstance(whole_page, dict):
         add("heocr_whole_page", "heocr.whole_page.text", whole_page.get("text"))
@@ -129,13 +139,21 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, str]
             for row in r4d_reads
             if isinstance(row, dict) and row.get("status") == "success"
         )
-        add("heocr_on_r4d_crops", "heocr.r4d_line_reads", r4d_text)
+        add(
+            "heocr_on_r4d_crops", "heocr.r4d_line_reads", r4d_text,
+            coverage_complete=_has_complete_line_geometry(
+                r4d_reads, heocr.get("r4d_line_count_supplied")
+            ) and not heocr.get("r4d_line_read_error"),
+        )
 
     for psm in (6, 4):
         row = pages.get(f"page_psm_{psm}")
         if isinstance(row, dict):
             add(f"tesseract_page_psm_{psm}", f"tesseract.page_results.page_psm_{psm}.text", row.get("text"))
-    add("tesseract_line_crops", "tesseract.line_text_preview", tesseract.get("line_text_preview"))
+    add(
+        "tesseract_line_crops", "tesseract.line_text_preview", tesseract.get("line_text_preview"),
+        coverage_complete=tesseract.get("line_evaluation_complete", True) is True,
+    )
     return candidates
 
 
@@ -366,6 +384,7 @@ def _benchmark_all_engines(
             "source": candidate["source"],
             "status": "evaluated",
             "character_count": len(candidate["text"]),
+            "coverage_complete": candidate.get("coverage_complete", True),
             **scores,
         }
 
@@ -426,7 +445,10 @@ def _benchmark_all_engines(
     }.get(selected_engine)
 
     ocr_ranking = sorted(
-        (key for key, value in ocr_results.items() if value["cer"]["defined"]),
+        (
+            key for key, value in ocr_results.items()
+            if value["cer"]["defined"] and value.get("coverage_complete") is True
+        ),
         key=lambda key: (ocr_results[key]["cer"]["rate"], ocr_results[key]["wer"]["rate"]
                          if ocr_results[key]["wer"]["defined"] else float("inf")),
     )
@@ -610,14 +632,15 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 "<tr>"
                 f"<td>{esc(key)}</td><td>{rate(cer)}</td><td>{rate(wer)}</td>"
                 f"<td>{count(item.get('character_count'))}</td>"
+                f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
                 f"<td class='muted'>{esc(item.get('source', ''))}</td>"
                 "</tr>"
             )
         sections.append(
             '<section><h2>השוואת זיהוי טקסט — מסמך שלם</h2>'
             '<p class="hint">CER ו-WER נמוכים יותר טובים. המספרים מוצגים כשיעור שגיאה, לא כאחוז דיוק.</p>'
-            '<table><thead><tr><th>מנוע</th><th>CER</th><th>WER</th><th>תווים בפלט</th><th>מקור</th></tr></thead>'
-            f'<tbody>{"".join(ocr_rows) or "<tr><td colspan=5>אין תוצאות OCR זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>CER</th><th>WER</th><th>תווים בפלט</th><th>כיסוי</th><th>מקור</th></tr></thead>'
+            f'<tbody>{"".join(ocr_rows) or "<tr><td colspan=6>אין תוצאות OCR זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
