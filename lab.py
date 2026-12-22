@@ -377,6 +377,13 @@ def read_tesseract_page(pytesseract_api: Any, output_dict: Any, image: Image.Ima
     }
 
 
+def select_line_entries(entries: list[dict[str, Any]], max_crops: int = 0) -> list[dict[str, Any]]:
+    """Select line crops for OCR; zero or negative means every detected line."""
+    if max_crops <= 0:
+        return list(entries)
+    return list(entries[:max_crops])
+
+
 def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any]:
     import pytesseract
     from pytesseract import Output
@@ -409,8 +416,10 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
             entries, diag = segment_page_hybrid(im)
             crop_dir = out_dir / 'line_crops'
             crop_dir.mkdir(exist_ok=True)
-            max_crops = int(os.environ.get('KITAV_LAB_MAX_LINE_CROPS', '24'))
-            selected_entries = entries[:max(1, min(max_crops, len(entries)))]
+            # Score all detected lines by default; set an explicit positive cap only
+            # when a quick diagnostic run is preferred over a fair full-page comparison.
+            max_crops = int(os.environ.get('KITAV_LAB_MAX_LINE_CROPS', '0'))
+            selected_entries = select_line_entries(entries, max_crops)
             for i, entry in enumerate(selected_entries, 1):
                 crop = entry['crop']
                 crop_path = crop_dir / f'line_{i:02d}.png'
@@ -434,7 +443,7 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
         (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
             'page_results': results, 'line_count': len(line_texts), 'line_crops_tested': len(line_texts) + len(line_errors),
-            'line_crop_limit': int(os.environ.get('KITAV_LAB_MAX_LINE_CROPS', '24')), 'line_errors': line_errors,
+            'line_crop_limit': max_crops, 'line_errors': line_errors,
             'line_text_preview': all_text[:6000],
             'line_reads': sorted(line_texts + line_errors, key=lambda row: row['index']),
             'artifacts': str(out_dir)}
