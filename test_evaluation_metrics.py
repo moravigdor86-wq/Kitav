@@ -332,9 +332,30 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertIn("השוואת זיהוי טקסט", page)
         self.assertIn("השוואת חלוקת שורות", page)
         self.assertIn("השוואת OCR לפי שורה", page)
+        self.assertIn("פירוט שגיאות לפי שורה", page)
         self.assertIn("תמלול", page)
         self.assertNotIn("טקסט סודי של מסמך", page)
         self.assertNotIn("תוצאה פרטית", page)
+
+        from html.parser import HTMLParser
+
+        class TableCellValidator(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.open_cells = 0
+                self.closed_cells = 0
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "td":
+                    self.open_cells += 1
+
+            def handle_endtag(self, tag):
+                if tag == "td":
+                    self.closed_cells += 1
+
+        validator = TableCellValidator()
+        validator.feed(page)
+        self.assertEqual(validator.open_cells, validator.closed_cells)
 
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
