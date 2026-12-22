@@ -472,7 +472,7 @@ class EvaluationMetricsTests(unittest.TestCase):
             self.assertEqual(response["html_report"], str(html_path.resolve()))
             html_text = html_path.read_text(encoding="utf-8")
             self.assertIn("דוח הערכה", html_text)
-            self.assertIn("לא זמין — לא סופקו תיבות שורות", html_text)
+            self.assertIn("Line F1: <b>100.00%</b>", html_text)
 
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
