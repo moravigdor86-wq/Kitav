@@ -432,7 +432,7 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
                 try:
                     txt = pytesseract.image_to_string(crop, lang='heb', config='--oem 1 --psm 7', timeout=12)
                     line_texts.append({'index': i, 'bbox': entry['bbox'], 'text': txt.strip(),
-                                       'crop': str(crop_path.relative_to(ROOT))})
+                                       'status': 'success', 'crop': str(crop_path.relative_to(ROOT))})
                 except Exception as exc:
                     line_errors.append({
                         'index': i, 'bbox': entry.get('bbox'), 'text': '',
@@ -447,7 +447,10 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
         (out_dir/'line_ocr.txt').write_text(all_text, encoding='utf-8')
         (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
-            'page_results': results, 'line_count': len(line_texts), 'line_crops_tested': len(line_texts) + len(line_errors),
+            'page_results': results, 'line_count': len(line_texts),
+            'line_crops_tested': len(line_texts) + len([
+                row for row in line_errors if row.get('index') is not None
+            ]),
             'line_crop_limit': max_crops,
             'line_count_detected': line_count_detected,
             'line_crops_omitted_due_to_cap': max(0, line_count_detected - len(line_texts) - len([
