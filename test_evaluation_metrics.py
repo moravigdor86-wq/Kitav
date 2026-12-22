@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from kitav_engine.evaluation.compare import _adapt_prediction
 from kitav_engine.evaluation.metrics import (
     bbox_iou,
     character_error_rate,
@@ -13,6 +14,40 @@ from kitav_engine.evaluation.metrics import (
 
 
 class EvaluationMetricsTests(unittest.TestCase):
+    def test_lab_results_json_is_used_without_manual_text_copying(self):
+        report = {
+            "engines": {
+                "heocr": {"text_from_line_crops": "טקסט מתוך HeOCR", "line_reads": []},
+                "tesseract": {
+                    "page_results": {"page_psm_6": {"text": "טקסט חלופי"}},
+                },
+                "kitav_hybrid_segmentation": {
+                    "predictions": [{"bbox": [1, 2, 100, 20], "center_y": 11}],
+                },
+            },
+        }
+        adapted, sources = _adapt_prediction(report)
+
+        self.assertEqual(adapted["text"], "טקסט מתוך HeOCR")
+        self.assertEqual(adapted["lines"], [{"bbox": [1, 2, 100, 20], "center_y": 11}])
+        self.assertEqual(sources["format"], "kitav_lab_results_json")
+        self.assertEqual(sources["text_source"], "heocr.text_from_line_crops")
+        self.assertEqual(sources["line_source"], "kitav_hybrid_segmentation.predictions")
+
+    def test_lab_results_falls_back_to_tesseract_when_heocr_has_no_text(self):
+        report = {
+            "engines": {
+                "heocr": {"text_from_line_crops": ""},
+                "tesseract": {"page_results": {"page_psm_6": {"text": "תוצאת Tesseract"}}},
+                "kitav_local_segmentation": {"predictions": []},
+            },
+        }
+        adapted, sources = _adapt_prediction(report)
+
+        self.assertEqual(adapted["text"], "תוצאת Tesseract")
+        self.assertEqual(sources["text_source"], "tesseract.page_results.page_psm_6.text")
+        self.assertEqual(adapted["lines"], [])
+
     def test_levenshtein_distance(self):
         self.assertEqual(edit_distance("kitten", "sitting"), 3)
         self.assertEqual(edit_distance([], []), 0)
