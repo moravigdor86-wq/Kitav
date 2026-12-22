@@ -232,6 +232,29 @@ class EvaluationMetricsTests(unittest.TestCase):
             "not_available",
         )
 
+    def test_full_tesseract_line_records_replace_truncated_preview(self):
+        full_text = "א" * 7000
+        reference = {
+            "text": full_text,
+            "lines": [{"bbox": [0, 0, 100, 20], "text": full_text}],
+        }
+        engines = {
+            "tesseract": {
+                "line_evaluation_complete": True,
+                "line_text_preview": "א" * 6000,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": full_text},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        item = result["ocr_engines"]["tesseract_line_crops"]
+        self.assertEqual(item["character_count"], 7000)
+        self.assertEqual(item["cer"]["rate"], 0.0)
+        self.assertTrue(item["coverage_complete"])
+
     def test_multi_engine_report_contains_metrics_but_not_transcripts(self):
         reference = {"text": "תמלול אמת", "lines": []}
         engines = {
