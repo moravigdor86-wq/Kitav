@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+
+from kitav_engine.evaluation.aggregate import (
+    aggregate_reports,
+    main as aggregate_main,
+    render_aggregate_html,
+)
+
+
+def _metric(edits: int, units: int) -> dict:
+    return {
+        "rate": edits / units if units else None,
+        "edits": edits,
+        "reference_units": units,
+        "defined": units > 0,
+    }
+
+
+def _report(
+    *,
+    human_verified: bool,
+    chars: int,
+    tesseract_edits: int,
+    tesseract_units: int,
+    line_tp: int,
+    line_fp: int,
+    line_fn: int,
+    heocr_line_edits: int,
+    heocr_line_units: int,
+    heocr_line_complete: bool = True,
+    capped_line_edits: int = 0,
+    capped_line_units: int = 100,
+    capped_line_complete: bool = True,
+    include_hybrid: bool = True,
+) -> dict:
+    return {
+        "source_identity": {"status": "verified_match"},
+        "multi_engine_benchmark": {
+            "reference": {
+                "human_verified": human_verified,
+                "character_count": chars,
+                "line_count": 10,
+            },
+            "ocr_engines": {
+                "tesseract_page_psm_6": {
+                    "source": "tesseract.page_psm_6",
+                    "coverage_complete": True,
+                    "character_count": chars,
+                    "cer": _metric(tesseract_edits, tesseract_units),
+                    "wer": _metric(0, 10),
+                },
+            },
+            "line_detection_engines": {
+                **({
+                    "kitav_local": {
+                        "source": "kitav_local_segmentation.predictions",
+                        "iou_threshold": 0.5,
+                        "true_positive": line_tp,
+                        "false_positive": line_fp,
+                        "false_negative": line_fn,
+                    },
+                } if include_hybrid else {}),
+            },
+            "ocr_line_engines": {
+                "heocr_line_crops": {
+                    "source": "heocr.line_reads",
+                    "coverage_complete": heocr_line_complete,
+                    "text": {
+                        "status": "evaluated",
+                        "cer": _metric(heocr_line_edits, heocr_line_units),
+                        "wer": _metric(0, 10),
+                        "matched_reference_lines": 10,
+                        "unmatched_reference_lines": 0,
+                    },
+                },
+                "tesseract_capped": {
+                    "source": "tesseract.line_reads",
+                    "coverage_complete": capped_line_complete,
+                    "text": {
+                        "status": "evaluated" if capped_line_complete else "partially_evaluated",
+                        "cer": _metric(capped_line_edits, capped_line_units),
+                        "wer": _metric(0, 10),
+                        "matched_reference_lines": 10,
+                        "unmatched_reference_lines": 0,
+                    },
+                },
+            },
+        },
+    }
+
+
+class AggregateEvaluationTests(unittest.TestCase):
+    def test_uses_micro_average_and_excludes_unverified_pages(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=10, tesseract_units=100,
+                line_tp=2, line_fp=1, line_fn=0,
+                heocr_line_edits=5, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=900,
+                tesseract_edits=0, tesseract_units=900,
+                line_tp=8, line_fp=0, line_fn=2,
+                heocr_line_edits=0, heocr_line_units=900,
+            ),
+            _report(
+                human_verified=False, chars=1000,
+                tesseract_edits=1000, tesseract_units=1000,
+                line_tp=0, line_fp=10, line_fn=10,
+                heocr_line_edits=1000, heocr_line_units=1000,
+            ),
+        ]
+
+        result = aggregate_reports(reports, ["page_a", "page_b", "unverified_page"])
+
+        self.assertEqual(result["document_count"], 3)
+        self.assertEqual(result["metric_page_count"], 2)
+        self.assertEqual(result["reference"]["human_verified_pages"], 2)
+        self.assertEqual(result["reference"]["pages_not_marked_human_verified_excluded"], 1)
+
+        tesseract = result["ocr_engines"]["tesseract_page_psm_6"]
+        self.assertAlmostEqual(tesseract["cer"]["rate"], 0.01)
+        self.assertEqual(tesseract["cer"]["edits"], 10)
+        self.assertEqual(tesseract["cer"]["reference_units"], 1000)
+        self.assertEqual(tesseract["pages_full_coverage"], 2)
+        self.assertEqual(result["rankings"]["ocr_by_lowest_cer_then_wer"][0], "tesseract_page_psm_6")
+
+        lines = result["line_detection_engines"]["kitav_local"]
+        self.assertEqual(lines["true_positive"], 10)
+        self.assertEqual(lines["false_positive"], 1)
+        self.assertEqual(lines["false_negative"], 2)
+        self.assertAlmostEqual(lines["precision"], 10 / 11)
+        self.assertAlmostEqual(lines["recall"], 10 / 12)
+        self.assertAlmostEqual(lines["f1"], 20 / 23)
+
+        heocr_line = result["ocr_line_engines"]["heocr_line_crops"]
+        self.assertAlmostEqual(heocr_line["cer"]["rate"], 0.005)
+        self.assertEqual(heocr_line["pages_with_line_text_reference"], 2)
+        self.assertEqual(result["rankings"]["line_ocr_by_lowest_cer_then_wer"][0], "heocr_line_crops")
+
+        capped = result["ocr_line_engines"]["tesseract_capped"]
+        self.assertEqual(capped["pages_partial_or_unknown"], 0)
+        self.assertEqual(capped["pages_full_coverage"], 2)
+        self.assertNotIn("tesseract_capped", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
+    def test_missing_page_engine_is_not_ranked_as_full_dataset_result(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+                include_hybrid=False,
+            ),
+        ]
+        result = aggregate_reports(reports)
+        self.assertEqual(result["line_detection_engines"]["kitav_local"]["pages_present"], 1)
+        self.assertNotIn("kitav_local", result["rankings"]["line_detection_by_highest_f1"])
+
+    def test_aggregate_dashboard_contains_metrics_but_not_transcripts(self):
+        report = _report(
+            human_verified=True, chars=50,
+            tesseract_edits=1, tesseract_units=50,
+            line_tp=5, line_fp=0, line_fn=0,
+            heocr_line_edits=1, heocr_line_units=50,
+        )
+        result = aggregate_reports([report], ["private_page_label"])
+        page = render_aggregate_html(result)
+        self.assertIn("סיכום הערכות KITAV", page)
+        self.assertIn("OCR בעמוד שלם", page)
+        self.assertIn("חלוקת שורות", page)
+        self.assertIn("private_page_label", page)
+        self.assertNotIn("transcript", page.lower())
+        self.assertIn("מדדי CER/WER", page)
+
+    def test_cli_writes_json_and_html_sidecar(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report_path = root / "page.json"
+            output_path = root / "aggregate.json"
+            report_path.write_text(
+                json.dumps(_report(
+                    human_verified=True, chars=10,
+                    tesseract_edits=0, tesseract_units=10,
+                    line_tp=2, line_fp=0, line_fn=0,
+                    heocr_line_edits=0, heocr_line_units=10,
+                )),
+                encoding="utf-8",
+            )
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                exit_code = aggregate_main([str(report_path), "--output", str(output_path)])
+
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(output_path.is_file())
+            self.assertTrue(output_path.with_suffix(".html").is_file())
+            payload = json.loads(output_path.read_text(encoding="utf-8"))
+            self.assertEqual(payload["document_count"], 1)
+            response = json.loads(stdout.getvalue())
+            self.assertEqual(response["report"], str(output_path.resolve()))
+            self.assertEqual(response["html_report"], str(output_path.with_suffix(".html").resolve()))
+
+
+if __name__ == "__main__":
+    unittest.main()
