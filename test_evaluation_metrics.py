@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from kitav_engine.evaluation.compare import _adapt_prediction, _benchmark_all_engines
+from kitav_engine.evaluation.compare import (
+    _adapt_prediction, _benchmark_all_engines, _check_source_identity,
+)
 from kitav_engine.evaluation.metrics import (
     bbox_iou,
     character_error_rate,
@@ -77,6 +79,17 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertAlmostEqual(result["line_detection_engines"]["r4d_geometry"]["f1"], 1.0)
         self.assertEqual(result["automatic_selection"]["selected_line_detection_result"], "kitav_hybrid")
         self.assertTrue(result["reference"]["human_verified"])
+
+    def test_reference_image_hash_must_match_lab_source(self):
+        reference = {"image": {"sha256": "a" * 64}}
+        matching = {"sample": {"sha256": "A" * 64}}
+        result = _check_source_identity(reference, matching)
+        self.assertEqual(result["status"], "verified_match")
+        self.assertTrue(result["same_source_verified"])
+
+        mismatching = {"sample": {"sha256": "b" * 64}}
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            _check_source_identity(reference, mismatching)
 
     def test_multi_engine_report_contains_metrics_but_not_transcripts(self):
         reference = {"text": "תמלול אמת", "lines": []}
