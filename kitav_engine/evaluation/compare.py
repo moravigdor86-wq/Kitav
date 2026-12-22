@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 from pathlib import Path
 from typing import Any
@@ -454,6 +455,169 @@ def _check_source_identity(
     }
 
 
+def _render_html_report(result: dict[str, Any]) -> str:
+    """Render a readable local dashboard without exposing transcript text."""
+    def esc(value: Any) -> str:
+        return html.escape(str(value), quote=True)
+
+    def rate(metric: Any) -> str:
+        if not isinstance(metric, dict) or not metric.get("defined") or metric.get("rate") is None:
+            return "לא זמין"
+        return f'{float(metric["rate"]) * 100:.2f}%'
+
+    def count(value: Any) -> str:
+        return esc(value) if value is not None else "—"
+
+    benchmark = result.get("multi_engine_benchmark")
+    benchmark = benchmark if isinstance(benchmark, dict) else {}
+    identity = result.get("source_identity")
+    identity = identity if isinstance(identity, dict) else {}
+    reference = benchmark.get("reference")
+    reference = reference if isinstance(reference, dict) else {}
+
+    sections: list[str] = []
+    if identity:
+        status = identity.get("status", "unknown")
+        label = {
+            "verified_match": "התמונה אומתה — SHA-256 תואם",
+            "partial_identity": "אימות חלקי בלבד — חסרה טביעת מקור באחד הקבצים",
+            "not_available": "לא ניתן לאמת את זהות התמונה",
+        }.get(status, str(status))
+        sections.append(
+            f'<section><h2>זהות מסמך המקור</h2><p class="status">{esc(label)}</p></section>'
+        )
+
+    if benchmark:
+        verification = (
+            "תמלול שסומן כמאומת אנושית"
+            if reference.get("human_verified") is True
+            else "אזהרה: קובץ הייחוס לא סומן כמאומת אנושית"
+        )
+        sections.append(
+            '<section><h2>קובץ אמת</h2>'
+            f'<p>{esc(verification)}</p>'
+            f'<p>תווים בתמלול: <b>{count(reference.get("character_count"))}</b> · '
+            f'שורות שסומנו: <b>{count(reference.get("line_count"))}</b></p></section>'
+        )
+
+        ocr_rows = []
+        for key, item in (benchmark.get("ocr_engines") or {}).items():
+            metrics = item.get("text") if isinstance(item, dict) else {}
+            metrics = metrics if isinstance(metrics, dict) else {}
+            cer = metrics.get("cer", {})
+            wer = metrics.get("wer", {})
+            ocr_rows.append(
+                "<tr>"
+                f"<td>{esc(key)}</td><td>{rate(cer)}</td><td>{rate(wer)}</td>"
+                f"<td>{count(item.get('character_count'))}</td>"
+                f"<td class='muted'>{esc(item.get('source', ''))}</td>"
+                "</tr>"
+            )
+        sections.append(
+            '<section><h2>השוואת זיהוי טקסט — מסמך שלם</h2>'
+            '<p class="hint">CER ו-WER נמוכים יותר טובים. המספרים מוצגים כשיעור שגיאה, לא כאחוז דיוק.</p>'
+            '<table><thead><tr><th>מנוע</th><th>CER</th><th>WER</th><th>תווים בפלט</th><th>מקור</th></tr></thead>'
+            f'<tbody>{"".join(ocr_rows) or "<tr><td colspan=5>אין תוצאות OCR זמינות</td></tr>"}</tbody></table>'
+            '</section>'
+        )
+
+        line_rows = []
+        for key, item in (benchmark.get("line_detection_engines") or {}).items():
+            if not isinstance(item, dict) or "f1" not in item:
+                continue
+            line_rows.append(
+                "<tr>"
+                f"<td>{esc(key)}</td>"
+                f"<td>{float(item.get('precision', 0)) * 100:.2f}%</td>"
+                f"<td>{float(item.get('recall', 0)) * 100:.2f}%</td>"
+                f"<td><b>{float(item.get('f1', 0)) * 100:.2f}%</b></td>"
+                f"<td>{count(item.get('true_positive'))} / {count(item.get('false_positive'))} / {count(item.get('false_negative'))}</td>"
+                f"<td class='muted'>{esc(item.get('source', ''))}</td>"
+                "</tr>"
+            )
+        sections.append(
+            '<section><h2>השוואת חלוקת שורות</h2>'
+            '<p class="hint">P / R / F1 מוצגים כאחוזים. העמודה האחרונה: זיהויים נכונים / עודפים / חסרים.</p>'
+            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>TP / FP / FN</th><th>מקור</th></tr></thead>'
+            f'<tbody>{"".join(line_rows) or "<tr><td colspan=6>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
+            '</section>'
+        )
+
+        ocr_line_rows = []
+        for key, item in (benchmark.get("ocr_line_engines") or {}).items():
+            if not isinstance(item, dict):
+                continue
+            metrics = item.get("text") if isinstance(item.get("text"), dict) else {}
+            cer = metrics.get("cer") if isinstance(metrics, dict) else {}
+            wer = metrics.get("wer") if isinstance(metrics, dict) else {}
+            detection = item.get("line_detection") if isinstance(item.get("line_detection"), dict) else {}
+            ocr_line_rows.append(
+                "<tr>"
+                f"<td>{esc(key)}</td><td>{rate(cer)}</td><td>{rate(wer)}</td>"
+                f"<td>{count(metrics.get('matched_reference_lines')) if metrics else '—'} / {count(metrics.get('unmatched_reference_lines')) if metrics else '—'}</td>"
+                f"<td>{float(detection.get('f1', 0)) * 100:.2f}%</td>"
+                "</tr>"
+            )
+        sections.append(
+            '<section><h2>השוואת OCR לפי שורה</h2>'
+            '<p class="hint">השורות משויכות לתיבות האמת לפי חפיפה גאומטרית. קריאה ריקה נספרת כשגיאה.</p>'
+            '<table><thead><tr><th>מנוע</th><th>CER שורות</th><th>WER שורות</th><th>שורות מותאמות / חסרות</th><th>F1 גאומטרי</th></tr></thead>'
+            f'<tbody>{"".join(ocr_line_rows) or "<tr><td colspan=5>אין תוצאות OCR לפי שורה זמינות</td></tr>"}</tbody></table>'
+            '</section>'
+        )
+
+        rankings = benchmark.get("rankings") if isinstance(benchmark.get("rankings"), dict) else {}
+        rank_items = []
+        for label, key in (
+            ("זיהוי טקסט בעמוד", "ocr_by_lowest_cer_then_wer"),
+            ("זיהוי טקסט לפי שורה", "line_ocr_by_lowest_cer_then_wer"),
+            ("חלוקת שורות", "line_detection_by_highest_f1"),
+        ):
+            values = rankings.get(key, [])
+            rank_items.append(f"<li><b>{esc(label)}:</b> {esc(' ← '.join(values) if values else 'אין דירוג זמין')}</li>")
+        automatic = benchmark.get("automatic_selection")
+        automatic = automatic if isinstance(automatic, dict) else {}
+        sections.append(
+            '<section><h2>סיכום ודירוגים</h2><ul>'
+            + "".join(rank_items)
+            + "</ul>"
+            + f'<p>בחירת הנתב האוטומטי: <b>{esc(automatic.get("selected_engine") or "לא זמינה")}</b></p>'
+            '</section>'
+        )
+    else:
+        text_metrics = result.get("text") if isinstance(result.get("text"), dict) else {}
+        line_metrics = result.get("line_detection") if isinstance(result.get("line_detection"), dict) else {}
+        sections.append(
+            '<section><h2>תוצאות השוואה</h2>'
+            f'<p>CER: <b>{rate(text_metrics.get("cer"))}</b> · WER: <b>{rate(text_metrics.get("wer"))}</b></p>'
+            f'<p>Line F1: <b>{float(line_metrics.get("f1", 0)) * 100:.2f}%</b></p></section>'
+        )
+
+    sections.append(
+        '<section class="privacy"><h2>פרטיות ומגבלות</h2>'
+        '<p>הדוח מציג מדדים ומקורות בלבד. תוכן התמלול אינו נכלל בדף זה. '
+        'Line F1 מחושב לפי IoU של תיבות מלבניות, ולא לפי מסכות פיקסלים. '
+        'מדדי OCR לפי שורה מחייבים טקסט אמת לכל שורה שסומנה.</p></section>'
+    )
+
+    return (
+        '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>דוח הערכה — KITAV</title><style>'
+        'body{font-family:Arial,sans-serif;background:#f2f5f8;color:#182230;margin:0;padding:20px;line-height:1.65}'
+        'main{max-width:1120px;margin:auto}header{margin:0 0 18px}h1{font-size:25px;margin:0}h2{font-size:18px;margin:0 0 9px}'
+        'section{background:#fff;border:1px solid #dce2e9;border-radius:12px;padding:16px;margin:13px 0;overflow-x:auto}'
+        'table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #e5e9ef;padding:8px;text-align:right;vertical-align:top}'
+        'th{background:#f6f8fa;white-space:nowrap}.hint,.muted{color:#5b6876;font-size:13px}.status{font-weight:bold}'
+        '.privacy{background:#f8fafc}ul{margin:5px 0;padding-right:22px}'
+        '@media(max-width:700px){body{padding:8px}section{padding:10px}table{font-size:12px}}'
+        '</style></head><body><main><header><h1>דוח הערכה — KITAV</h1>'
+        '<p class="muted">דוח מקומי · נוצר מתוך מדדי ההשוואה · אין כאן תמלול של המסמך</p></header>'
+        + "".join(sections)
+        + '</main></body></html>'
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Compare local OCR text and line boxes against human-verified reference data."
@@ -493,7 +657,13 @@ def main(argv: list[str] | None = None) -> int:
         target = args.output.expanduser().resolve()
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(encoded, encoding="utf-8")
-        print(json.dumps({"report": str(target), "schema": result["schema"]}, ensure_ascii=False))
+        html_target = target.with_suffix(".html")
+        html_target.write_text(_render_html_report(result), encoding="utf-8")
+        print(json.dumps({
+            "report": str(target),
+            "html_report": str(html_target),
+            "schema": result["schema"],
+        }, ensure_ascii=False))
     else:
         print(encoded, end="")
     return 0
