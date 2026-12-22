@@ -131,6 +131,34 @@ class EvaluationMetricsTests(unittest.TestCase):
             "tesseract_line_crops",
         )
 
+    def test_capped_ocr_line_run_is_partial_and_excluded_from_ranking(self):
+        reference = {
+            "text": "ראשון\nשני\nשלישי",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "text": "ראשון"},
+                {"bbox": [0, 30, 100, 50], "text": "שני"},
+                {"bbox": [0, 60, 100, 80], "text": "שלישי"},
+            ],
+        }
+        engines = {
+            "tesseract": {
+                "line_evaluation_complete": False,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "ראשון"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        item = result["ocr_line_engines"]["tesseract_line_crops"]
+        self.assertFalse(item["coverage_complete"])
+        self.assertEqual(item["text"]["status"], "partially_evaluated")
+        self.assertEqual(item["text"]["not_evaluated_reference_lines"], 2)
+        self.assertEqual(item["text"]["cer"]["rate"], 0.0)
+        self.assertEqual(item["line_detection"]["status"], "partial_not_comparable")
+        self.assertNotIn("tesseract_line_crops", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
     def test_per_line_metrics_require_text_on_every_reference_line(self):
         reference = {
             "text": "תמלול",
