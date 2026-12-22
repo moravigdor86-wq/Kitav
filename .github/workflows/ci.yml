@@ -23,10 +23,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Assemble public source bundle
+      - name: Assemble source bundle (Ubuntu)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          cat kitav-source-ci.tar.gz.part-* > kitav-source-ci.tar.gz
+          cat kitav-source-ci.b64.part-* | base64 -d > kitav-source-ci.tar.gz
+          tar -xzf kitav-source-ci.tar.gz
+      - name: Assemble source bundle (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $parts = Get-ChildItem kitav-source-ci.b64.part-* | Sort-Object Name
+          $encoded = ($parts | ForEach-Object { (Get-Content -Raw $_.FullName).Trim() }) -join ''
+          [IO.File]::WriteAllBytes('kitav-source-ci.tar.gz', [Convert]::FromBase64String($encoded))
           tar -xzf kitav-source-ci.tar.gz
       - name: Install synthetic test dependencies
         run: |
