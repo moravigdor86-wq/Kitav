@@ -1,0 +1,312 @@
+"""Aggregate per-document KITAV evaluation reports without exposing transcripts."""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+from pathlib import Path
+from typing import Any
+
+
+def _read_report(path: Path) -> dict[str, Any]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read valid UTF-8 evaluation JSON from {path}: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    benchmark = payload.get("multi_engine_benchmark")
+    if not isinstance(benchmark, dict):
+        raise ValueError(f"{path} does not contain multi_engine_benchmark; run compare.py on a lab results.json first")
+    return payload
+
+
+def _sum_error_rates(items: list[dict[str, Any]], metric_name: str) -> dict[str, Any]:
+    edits = 0
+    units = 0
+    defined_pages = 0
+    for item in items:
+        metric = item.get(metric_name)
+        if not isinstance(metric, dict) or metric.get("defined") is not True:
+            continue
+        page_edits = metric.get("edits")
+        page_units = metric.get("reference_units")
+        if not isinstance(page_edits, int) or not isinstance(page_units, int):
+            continue
+        edits += page_edits
+        units += page_units
+        defined_pages += 1
+    return {
+        "rate": edits / units if units else None,
+        "edits": edits,
+        "reference_units": units,
+        "defined": units > 0,
+        "pages_with_defined_metric": defined_pages,
+        "aggregation": "micro_average_sum_edits_divided_by_sum_reference_units",
+    }
+
+
+def _coverage_counts(items: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "pages_present": len(items),
+        "pages_full_coverage": sum(item.get("coverage_complete") is True for item in items),
+        "pages_partial_or_unknown": sum(item.get("coverage_complete") is not True for item in items),
+    }
+
+
+def _line_detection_summary(items: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
+    tp = sum(int(item.get("true_positive", 0)) for item in items)
+    fp = sum(int(item.get("false_positive", 0)) for item in items)
+    fn = sum(int(item.get("false_negative", 0)) for item in items)
+    predicted = tp + fp
+    reference = tp + fn
+    precision = tp / predicted if predicted else (1.0 if reference == 0 else 0.0)
+    recall = tp / reference if reference else (1.0 if predicted == 0 else 0.0)
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {
+        "iou_threshold": threshold,
+        "true_positive": tp,
+        "false_positive": fp,
+        "false_negative": fn,
+        "reference_lines": reference,
+        "predicted_lines": predicted,
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "aggregation": "micro_average_sum_tp_fp_fn_then_recompute_precision_recall_f1",
+    }
+
+
+def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | None = None) -> dict[str, Any]:
+    """Aggregate full-coverage page metrics; partial OCR runs remain visible but unranked."""
+    if not reports:
+        raise ValueError("at least one evaluation report is required")
+    if source_names is None:
+        source_names = [f"page_{index + 1}" for index in range(len(reports))]
+    if len(source_names) != len(reports):
+        raise ValueError("source_names length must match reports length")
+
+    benchmarks = [report["multi_engine_benchmark"] for report in reports]
+    reference_pages = [
+        benchmark.get("reference", {})
+        for benchmark in benchmarks
+        if isinstance(benchmark.get("reference"), dict)
+    ]
+    identity_statuses = [
+        report.get("source_identity", {}).get("status", "not_available")
+        if isinstance(report.get("source_identity"), dict) else "not_available"
+        for report in reports
+    ]
+
+    ocr_groups: dict[str, list[dict[str, Any]]] = {}
+    line_groups: dict[str, list[dict[str, Any]]] = {}
+    ocr_line_groups: dict[str, list[dict[str, Any]]] = {}
+
+    for benchmark in benchmarks:
+        for key, item in (benchmark.get("ocr_engines") or {}).items():
+            if isinstance(item, dict):
+                ocr_groups.setdefault(key, []).append(item)
+        for key, item in (benchmark.get("line_detection_engines") or {}).items():
+            if isinstance(item, dict) and "true_positive" in item:
+                line_groups.setdefault(key, []).append(item)
+        for key, item in (benchmark.get("ocr_line_engines") or {}).items():
+            if isinstance(item, dict):
+                ocr_line_groups.setdefault(key, []).append(item)
+
+    ocr_results: dict[str, Any] = {}
+    for key, items in ocr_groups.items():
+        full = [item for item in items if item.get("coverage_complete") is True]
+        ocr_results[key] = {
+            "source": items[0].get("source"),
+            **_coverage_counts(items),
+            "character_count_sum_full_coverage": sum(int(item.get("character_count", 0)) for item in full),
+            "cer": _sum_error_rates([item.get("text", {}) for item in full], "cer"),
+            "wer": _sum_error_rates([item.get("text", {}) for item in full], "wer"),
+        }
+
+    line_results: dict[str, Any] = {}
+    for key, items in line_groups.items():
+        thresholds = {float(item.get("iou_threshold", 0.5)) for item in items}
+        if len(thresholds) != 1:
+            raise ValueError(f"line IoU threshold differs between reports for engine {key}")
+        threshold = next(iter(thresholds))
+        line_results[key] = {
+            "source": items[0].get("source"),
+            "pages_present": len(items),
+            **_line_detection_summary(items, threshold),
+        }
+
+    ocr_line_results: dict[str, Any] = {}
+    for key, items in ocr_line_groups.items():
+        full = [item for item in items if item.get("coverage_complete") is True]
+        text_items = [
+            item.get("text", {})
+            for item in full
+            if isinstance(item.get("text"), dict)
+        ]
+        ocr_line_results[key] = {
+            "source": items[0].get("source"),
+            **_coverage_counts(items),
+            "cer": _sum_error_rates(text_items, "cer"),
+            "wer": _sum_error_rates(text_items, "wer"),
+            "matched_reference_lines": sum(int(item.get("text", {}).get("matched_reference_lines", 0)) for item in full),
+            "unmatched_reference_lines": sum(int(item.get("text", {}).get("unmatched_reference_lines", 0)) for item in full),
+        }
+
+    ocr_ranking = sorted(
+        (key for key, value in ocr_results.items() if value["cer"]["defined"]),
+        key=lambda key: (
+            ocr_results[key]["cer"]["rate"],
+            ocr_results[key]["wer"]["rate"] if ocr_results[key]["wer"]["defined"] else float("inf"),
+        ),
+    )
+    line_ocr_ranking = sorted(
+        (key for key, value in ocr_line_results.items() if value["cer"]["defined"] and value["pages_partial_or_unknown"] == 0),
+        key=lambda key: (
+            ocr_line_results[key]["cer"]["rate"],
+            ocr_line_results[key]["wer"]["rate"] if ocr_line_results[key]["wer"]["defined"] else float("inf"),
+        ),
+    )
+    line_ranking = sorted(
+        line_results,
+        key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
+    )
+
+    return {
+        "schema": "kitav.evaluation.aggregate.v1",
+        "document_count": len(reports),
+        "reference": {
+            "human_verified_pages": sum(item.get("human_verified") is True for item in reference_pages),
+            "pages_not_marked_human_verified": sum(item.get("human_verified") is not True for item in reference_pages),
+            "total_reference_lines": sum(int(item.get("line_count") or 0) for item in reference_pages),
+            "total_reference_characters": sum(int(item.get("character_count") or 0) for item in reference_pages),
+        },
+        "source_identity": {
+            "verified_match_pages": identity_statuses.count("verified_match"),
+            "partial_identity_pages": identity_statuses.count("partial_identity"),
+            "not_available_pages": identity_statuses.count("not_available"),
+        },
+        "ocr_engines": ocr_results,
+        "line_detection_engines": line_results,
+        "ocr_line_engines": ocr_line_results,
+        "rankings": {
+            "ocr_by_lowest_cer_then_wer": ocr_ranking,
+            "line_ocr_by_lowest_cer_then_wer": line_ocr_ranking,
+            "line_detection_by_highest_f1": line_ranking,
+        },
+        "documents": [
+            {
+                "name": source_names[index],
+                "human_verified": reference_pages[index].get("human_verified") is True
+                if index < len(reference_pages) else False,
+                "source_identity": identity_statuses[index],
+            }
+            for index in range(len(reports))
+        ],
+        "interpretation": {
+            "cer_wer": "micro-averaged: sum edit counts divided by sum reference units; lower is better",
+            "line_f1": "micro-averaged by summing TP/FP/FN then recomputing precision, recall and F1",
+            "partial_ocr": "partial or unknown-coverage OCR results remain visible in coverage counts but are excluded from full-coverage metrics and rankings",
+            "privacy": "This aggregate contains metrics and document labels only; no source transcripts or OCR output text.",
+        },
+    }
+
+
+def _rate(metric: Any) -> str:
+    if not isinstance(metric, dict) or metric.get("defined") is not True or metric.get("rate") is None:
+        return "לא זמין"
+    return f'{float(metric["rate"]) * 100:.2f}%'
+
+
+def render_aggregate_html(result: dict[str, Any]) -> str:
+    """Create a transcript-free aggregate dashboard."""
+    esc = lambda value: html.escape(str(value), quote=True)
+    ocr_rows = []
+    for key, item in result.get("ocr_engines", {}).items():
+        ocr_rows.append(
+            f"<tr><td>{esc(key)}</td><td>{_rate(item.get('cer'))}</td><td>{_rate(item.get('wer'))}</td>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}</td></tr>"
+        )
+    line_rows = []
+    for key, item in result.get("line_detection_engines", {}).items():
+        line_rows.append(
+            f"<tr><td>{esc(key)}</td><td>{item['precision'] * 100:.2f}%</td>"
+            f"<td>{item['recall'] * 100:.2f}%</td><td>{item['f1'] * 100:.2f}%</td>"
+            f"<td>{item['true_positive']} / {item['false_positive']} / {item['false_negative']}</td></tr>"
+        )
+    line_ocr_rows = []
+    for key, item in result.get("ocr_line_engines", {}).items():
+        line_ocr_rows.append(
+            f"<tr><td>{esc(key)}</td><td>{_rate(item.get('cer'))}</td><td>{_rate(item.get('wer'))}</td>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}</td></tr>"
+        )
+    document_rows = []
+    for doc in result.get("documents", []):
+        document_rows.append(
+            f"<tr><td>{esc(doc.get('name'))}</td>"
+            f"<td>{'מאומת' if doc.get('human_verified') else 'לא סומן כמאומת'}</td>"
+            f"<td>{esc(doc.get('source_identity'))}</td></tr>"
+        )
+
+    def table(title: str, headers: list[str], rows: list[str]) -> str:
+        header_html = "".join(f"<th>{esc(item)}</th>" for item in headers)
+        body_html = "".join(rows) or f'<tr><td colspan="{len(headers)}">אין נתונים זמינים</td></tr>'
+        return f"<section><h2>{esc(title)}</h2><table><thead><tr>{header_html}</tr></thead><tbody>{body_html}</tbody></table></section>"
+
+    rankings = result.get("rankings", {})
+    sections = [
+        f'<section><h2>סיכום</h2><p>מסמכים: <b>{result.get("document_count", 0)}</b> · '
+        f'עמודים עם תמלול שסומן כמאומת: <b>{result.get("reference", {}).get("human_verified_pages", 0)}</b></p></section>',
+        table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], ocr_rows),
+        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN"], line_rows),
+        table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], line_ocr_rows),
+        table("עמודים שנכללו", ["מזהה", "אימות אנושי", "זהות מקור"], document_rows),
+        "<section><h2>דירוגים</h2><ul>"
+        + "".join(
+            f"<li><b>{esc(label)}:</b> {esc(' ← '.join(rankings.get(key, [])) or 'אין דירוג')}</li>"
+            for label, key in (
+                ("OCR בעמוד", "ocr_by_lowest_cer_then_wer"),
+                ("OCR לפי שורה", "line_ocr_by_lowest_cer_then_wer"),
+                ("חלוקת שורות", "line_detection_by_highest_f1"),
+            )
+        )
+        + "</ul></section>",
+        '<section><h2>הערות</h2><p>מדדי CER/WER משוקללים לפי מספר התווים והמילים בקובצי האמת. F1 של חלוקת שורות מחושב מחדש מסכום TP/FP/FN. תוצאות חלקיות נשארות במידע הכיסוי אך אינן נכנסות לדירוג כיסוי מלא. דוח זה אינו כולל תמלולים.</p></section>',
+    ]
+    return (
+        '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><title>סיכום הערכות KITAV</title>'
+        '<style>body{font-family:Arial,sans-serif;background:#f2f5f8;color:#182230;margin:0;padding:20px;line-height:1.6}'
+        'main{max-width:1100px;margin:auto}h1{font-size:25px}section{background:#fff;border:1px solid #dce2e9;border-radius:12px;padding:15px;margin:12px 0;overflow-x:auto}'
+        'table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:right;padding:8px;border-bottom:1px solid #e5e9ef;vertical-align:top}'
+        'th{background:#f6f8fa;white-space:nowrap}@media(max-width:700px){body{padding:8px}section{padding:10px}}</style></head>'
+        '<body><main><h1>סיכום הערכות KITAV</h1><p>דוח מאוחד מקומי · ללא תוכן התמלולים</p>'
+        + "".join(sections) + "</main></body></html>"
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Aggregate local KITAV evaluation JSON reports across multiple pages."
+    )
+    parser.add_argument("reports", nargs="+", type=Path, help="evaluation.json files created by compare.py")
+    parser.add_argument("--output", type=Path, default=Path("results/aggregate.json"))
+    args = parser.parse_args(argv)
+
+    try:
+        reports = [_read_report(path) for path in args.reports]
+        result = aggregate_reports(reports, [path.stem for path in args.reports])
+    except (TypeError, ValueError) as exc:
+        parser.error(str(exc))
+
+    target = args.output.expanduser().resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    html_target = target.with_suffix(".html")
+    target.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    html_target.write_text(render_aggregate_html(result), encoding="utf-8")
+    print(json.dumps({"report": str(target), "html_report": str(html_target)}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
