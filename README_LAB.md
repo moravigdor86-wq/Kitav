@@ -21,12 +21,16 @@ python -m compileall -q .
 
 GitHub Actions runs the synthetic suite on Ubuntu and Windows. WSL shell scripts are syntax-checked on Ubuntu. CI does not download OCR weights or claim recognition accuracy.
 
+The doctor command stores a local JSON environment report under `results/doctor/` by default. During HeOCR runs, Kitav tests Tesseract's TSV capability. If `configs/tsv` is absent, it builds and tests a local tessdata overlay under `models/` without modifying the system Tesseract installation. If TSV still cannot be verified, the report records the reason. Kitav's independent plain-text Tesseract path keeps text even when word-level TSV metadata fails.
+
 ## Run on a local document
 
 After installing the lab and required OCR engines:
 
 ```bash
 python lab.py doctor
+# Optional: choose an explicit local path for the diagnostic report
+python lab.py doctor --output "results/doctor_report.json"
 python lab.py run --image "/path/to/local/document.png"
 ```
 
