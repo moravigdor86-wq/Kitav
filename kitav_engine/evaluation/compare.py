@@ -197,10 +197,23 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
     tesseract = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
     candidates: dict[str, dict[str, Any]] = {}
 
-    for key, source, rows in (
-        ("heocr_line_crops", "heocr.line_reads", heocr.get("line_reads")),
-        ("heocr_on_r4d_crops", "heocr.r4d_line_reads", heocr.get("r4d_line_reads")),
-        ("tesseract_line_crops", "tesseract.line_reads", tesseract.get("line_reads")),
+    for key, source, rows, coverage_complete in (
+        (
+            "heocr_line_crops", "heocr.line_reads", heocr.get("line_reads"),
+            isinstance(heocr.get("line_reads"), list)
+            and len(heocr.get("line_reads", [])) >= int(heocr.get("line_count_supplied") or len(heocr.get("line_reads", [])))
+            and not heocr.get("line_segmentation_error"),
+        ),
+        (
+            "heocr_on_r4d_crops", "heocr.r4d_line_reads", heocr.get("r4d_line_reads"),
+            isinstance(heocr.get("r4d_line_reads"), list)
+            and len(heocr.get("r4d_line_reads", [])) >= int(heocr.get("r4d_line_count_supplied") or len(heocr.get("r4d_line_reads", [])))
+            and not heocr.get("r4d_line_read_error"),
+        ),
+        (
+            "tesseract_line_crops", "tesseract.line_reads", tesseract.get("line_reads"),
+            tesseract.get("line_evaluation_complete", True) is True,
+        ),
     ):
         if not isinstance(rows, list):
             continue
@@ -213,6 +226,7 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
             candidates[key] = {
                 "source": source,
                 "lines": usable,
+                "coverage_complete": coverage_complete,
                 "ignored_records_without_geometry": len(rows) - len(usable),
             }
     return candidates
@@ -224,6 +238,7 @@ def _evaluate_line_text(
     matches: list[dict[str, Any]],
     *,
     ignore_whitespace: bool,
+    coverage_complete: bool = True,
 ) -> dict[str, Any]:
     """Score each human-annotated line against the geometrically matched OCR line."""
     if not reference_lines or not all(
@@ -242,15 +257,32 @@ def _evaluate_line_text(
     total_wer_edits = total_wer_units = 0
     per_line = []
 
+    not_evaluated_lines = 0
     for reference_index, reference_line in enumerate(reference_lines):
         pair = matched_by_reference.get(reference_index)
         prediction_index = pair["prediction_index"] if pair else None
-        prediction_text = ""
-        if prediction_index is not None:
-            value = prediction_lines[prediction_index].get("text")
-            prediction_text = value if isinstance(value, str) else ""
-
+        prediction_row = prediction_lines[prediction_index] if prediction_index is not None else None
+        not_run = (
+            (prediction_row is not None and prediction_row.get("status") in {"skipped", "not_run", "not_evaluated"})
+            or (pair is None and not coverage_complete)
+        )
         expected_text = reference_line["text"]
+        if not_run:
+            not_evaluated_lines += 1
+            per_line.append({
+                "reference_index": reference_index,
+                "matched": pair is not None,
+                "prediction_index": prediction_index,
+                "bbox_iou": pair["bbox_iou"] if pair else None,
+                "status": "not_evaluated",
+                "reason": "line_crop_not_run_or_outside_explicit_crop_limit",
+            })
+            continue
+
+        prediction_text = ""
+        if prediction_row is not None:
+            value = prediction_row.get("text")
+            prediction_text = value if isinstance(value, str) else ""
         cer = character_error_rate(
             expected_text, prediction_text, ignore_whitespace=ignore_whitespace
         )
@@ -268,12 +300,14 @@ def _evaluate_line_text(
             "matched": pair is not None,
             "prediction_index": prediction_index,
             "bbox_iou": pair["bbox_iou"] if pair else None,
+            "status": "evaluated",
             "cer": cer,
             "wer": wer,
         })
 
     return {
-        "status": "evaluated",
+        "status": "evaluated" if coverage_complete else "partially_evaluated",
+        "coverage_complete": coverage_complete,
         "cer": {
             "rate": total_cer_edits / total_cer_units if total_cer_units else None,
             "edits": total_cer_edits,
@@ -287,7 +321,8 @@ def _evaluate_line_text(
             "defined": total_wer_units > 0,
         },
         "matched_reference_lines": sum(item["matched"] for item in per_line),
-        "unmatched_reference_lines": sum(not item["matched"] for item in per_line),
+        "unmatched_reference_lines": sum(not item["matched"] for item in per_line if item.get("status") != "not_evaluated"),
+        "not_evaluated_reference_lines": not_evaluated_lines,
         "unmatched_prediction_lines": len(prediction_lines) - len(matches),
         "per_line": per_line,
     }
@@ -340,18 +375,27 @@ def _benchmark_all_engines(
             )
             ocr_line_results[key] = {
                 "source": candidate["source"],
+                "coverage_complete": candidate["coverage_complete"],
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
-                "line_detection": {
-                    "precision": geometry["precision"],
-                    "recall": geometry["recall"],
-                    "f1": geometry["f1"],
-                    "true_positive": geometry["true_positive"],
-                    "false_positive": geometry["false_positive"],
-                    "false_negative": geometry["false_negative"],
-                },
+                "line_detection": (
+                    {
+                        "precision": geometry["precision"],
+                        "recall": geometry["recall"],
+                        "f1": geometry["f1"],
+                        "true_positive": geometry["true_positive"],
+                        "false_positive": geometry["false_positive"],
+                        "false_negative": geometry["false_negative"],
+                    }
+                    if candidate["coverage_complete"]
+                    else {
+                        "status": "partial_not_comparable",
+                        "reason": "OCR line crops were explicitly capped; use the dedicated segmentation table for full-page line F1.",
+                    }
+                ),
                 "text": _evaluate_line_text(
                     reference_lines, candidate["lines"], geometry["matches"],
                     ignore_whitespace=ignore_whitespace,
+                    coverage_complete=candidate["coverage_complete"],
                 ),
             }
     else:
@@ -379,7 +423,8 @@ def _benchmark_all_engines(
     line_ocr_ranking = sorted(
         (
             key for key, value in ocr_line_results.items()
-            if value.get("text", {}).get("cer", {}).get("defined")
+            if value.get("coverage_complete") is True
+            and value.get("text", {}).get("cer", {}).get("defined")
         ),
         key=lambda key: (
             ocr_line_results[key]["text"]["cer"]["rate"],
