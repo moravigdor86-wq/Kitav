@@ -161,6 +161,33 @@ class EvaluationMetricsTests(unittest.TestCase):
             "tesseract_line_crops",
         )
 
+    def test_legacy_heocr_line_reports_are_not_assumed_complete(self):
+        reference = {
+            "text": "א\nב",
+            "lines": [
+                {"bbox": [0, 0, 80, 20], "text": "א"},
+                {"bbox": [0, 30, 80, 50], "text": "ב"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "line_count_supplied": 2,
+                # A legacy report has no explicit indication that every detected line was supplied.
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 80, 20], "text": "א"},
+                    {"status": "success", "bbox": [0, 30, 80, 50], "text": "ב"},
+                ],
+                "text_from_line_crops": "א\nב",
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        self.assertFalse(result["ocr_engines"]["heocr_line_crops"]["coverage_complete"])
+        self.assertFalse(result["ocr_line_engines"]["heocr_line_crops"]["coverage_complete"])
+        self.assertNotIn("heocr_line_crops", result["rankings"]["ocr_by_lowest_cer_then_wer"])
+        self.assertNotIn("heocr_line_crops", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
     def test_capped_heocr_line_run_requires_explicit_partial_status(self):
         reference = {
             "text": "א\nב\nג",
