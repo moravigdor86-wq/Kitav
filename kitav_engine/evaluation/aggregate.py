@@ -89,8 +89,16 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
     benchmarks = [report["multi_engine_benchmark"] for report in reports]
     reference_pages = [
         benchmark.get("reference", {})
+        if isinstance(benchmark.get("reference"), dict) else {}
         for benchmark in benchmarks
+    ]
+    verified_benchmarks = [
+        benchmark for benchmark in benchmarks
         if isinstance(benchmark.get("reference"), dict)
+        and benchmark["reference"].get("human_verified") is True
+    ]
+    verified_reference_pages = [
+        benchmark["reference"] for benchmark in verified_benchmarks
     ]
     identity_statuses = [
         report.get("source_identity", {}).get("status", "not_available")
@@ -102,7 +110,8 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
     line_groups: dict[str, list[dict[str, Any]]] = {}
     ocr_line_groups: dict[str, list[dict[str, Any]]] = {}
 
-    for benchmark in benchmarks:
+    # Only references explicitly marked as human-verified contribute to aggregate rankings.
+    for benchmark in verified_benchmarks:
         for key, item in (benchmark.get("ocr_engines") or {}).items():
             if isinstance(item, dict):
                 ocr_groups.setdefault(key, []).append(item)
@@ -139,18 +148,20 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
     ocr_line_results: dict[str, Any] = {}
     for key, items in ocr_line_groups.items():
         full = [item for item in items if item.get("coverage_complete") is True]
-        text_items = [
+        line_truth_items = [
             item.get("text", {})
             for item in full
-            if isinstance(item.get("text"), dict)
+            if isinstance(item.get("text"), dict) and item.get("text", {}).get("status") == "evaluated"
         ]
         ocr_line_results[key] = {
             "source": items[0].get("source"),
             **_coverage_counts(items),
-            "cer": _sum_error_rates(text_items, "cer"),
-            "wer": _sum_error_rates(text_items, "wer"),
-            "matched_reference_lines": sum(int(item.get("text", {}).get("matched_reference_lines", 0)) for item in full),
-            "unmatched_reference_lines": sum(int(item.get("text", {}).get("unmatched_reference_lines", 0)) for item in full),
+            "pages_with_line_text_reference": len(line_truth_items),
+            "pages_without_line_text_reference": len(full) - len(line_truth_items),
+            "cer": _sum_error_rates(line_truth_items, "cer"),
+            "wer": _sum_error_rates(line_truth_items, "wer"),
+            "matched_reference_lines": sum(int(item.get("matched_reference_lines", 0)) for item in line_truth_items),
+            "unmatched_reference_lines": sum(int(item.get("unmatched_reference_lines", 0)) for item in line_truth_items),
         }
 
     ocr_ranking = sorted(
@@ -161,7 +172,13 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         ),
     )
     line_ocr_ranking = sorted(
-        (key for key, value in ocr_line_results.items() if value["cer"]["defined"] and value["pages_partial_or_unknown"] == 0),
+        (
+            key for key, value in ocr_line_results.items()
+            if value["cer"]["defined"]
+            and value["pages_partial_or_unknown"] == 0
+            and value["pages_without_line_text_reference"] == 0
+            and value["pages_full_coverage"] > 0
+        ),
         key=lambda key: (
             ocr_line_results[key]["cer"]["rate"],
             ocr_line_results[key]["wer"]["rate"] if ocr_line_results[key]["wer"]["defined"] else float("inf"),
@@ -175,11 +192,13 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
     return {
         "schema": "kitav.evaluation.aggregate.v1",
         "document_count": len(reports),
+        "metric_page_count": len(verified_benchmarks),
         "reference": {
-            "human_verified_pages": sum(item.get("human_verified") is True for item in reference_pages),
-            "pages_not_marked_human_verified": sum(item.get("human_verified") is not True for item in reference_pages),
-            "total_reference_lines": sum(int(item.get("line_count") or 0) for item in reference_pages),
-            "total_reference_characters": sum(int(item.get("character_count") or 0) for item in reference_pages),
+            "human_verified_pages": len(verified_reference_pages),
+            "pages_not_marked_human_verified_excluded": len(reports) - len(verified_reference_pages),
+            "total_reference_lines": sum(int(item.get("line_count") or 0) for item in verified_reference_pages),
+            "total_reference_characters": sum(int(item.get("character_count") or 0) for item in verified_reference_pages),
+            "metric_scope": "only pages explicitly marked human_verified=true contribute to aggregate engine metrics and rankings",
         },
         "source_identity": {
             "verified_match_pages": identity_statuses.count("verified_match"),
@@ -200,6 +219,10 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
                 "human_verified": reference_pages[index].get("human_verified") is True
                 if index < len(reference_pages) else False,
                 "source_identity": identity_statuses[index],
+                "included_in_aggregate_metrics": (
+                    isinstance(benchmarks[index].get("reference"), dict)
+                    and benchmarks[index]["reference"].get("human_verified") is True
+                ),
             }
             for index in range(len(reports))
         ],
@@ -245,7 +268,8 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
         document_rows.append(
             f"<tr><td>{esc(doc.get('name'))}</td>"
             f"<td>{'מאומת' if doc.get('human_verified') else 'לא סומן כמאומת'}</td>"
-            f"<td>{esc(doc.get('source_identity'))}</td></tr>"
+            f"<td>{esc(doc.get('source_identity'))}</td>"
+            f"<td>{'נכלל' if doc.get('included_in_aggregate_metrics') else 'לא נכלל'}</td></tr>"
         )
 
     def table(title: str, headers: list[str], rows: list[str]) -> str:
@@ -256,11 +280,12 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
     rankings = result.get("rankings", {})
     sections = [
         f'<section><h2>סיכום</h2><p>מסמכים: <b>{result.get("document_count", 0)}</b> · '
-        f'עמודים עם תמלול שסומן כמאומת: <b>{result.get("reference", {}).get("human_verified_pages", 0)}</b></p></section>',
+        f'עמודים עם תמלול שסומן כמאומת: <b>{result.get("reference", {}).get("human_verified_pages", 0)}</b> · '
+        f'עמודים שלא נכללו כי לא סומנו כמאומתים: <b>{result.get("reference", {}).get("pages_not_marked_human_verified_excluded", 0)}</b></p></section>',
         table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], ocr_rows),
         table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN"], line_rows),
         table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], line_ocr_rows),
-        table("עמודים שנכללו", ["מזהה", "אימות אנושי", "זהות מקור"], document_rows),
+        table("עמודים שנכללו", ["מזהה", "אימות אנושי", "זהות מקור", "במדדים המאוחדים"], document_rows),
         "<section><h2>דירוגים</h2><ul>"
         + "".join(
             f"<li><b>{esc(label)}:</b> {esc(' ← '.join(rankings.get(key, [])) or 'אין דירוג')}</li>"
