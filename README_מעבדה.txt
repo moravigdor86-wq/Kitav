@@ -45,7 +45,7 @@ python lab.py run --image "נתיב\\לקובץ.png"
 -----------------------
 1. הרץ: python lab.py run --image "C:\Documents\page.png"
 2. פתח בלחיצה כפולה את open_reference_annotator.bat.
-3. בחר את אותה תמונה, הדבק את sample.sha256 מתוך results.json, סמן כל שורה בתיבה נפרדת והזן תמלול ידני.
+3. בחר את אותה תמונה, הדבק את sample.sha256 מתוך results.json, סמן כל שורה בתיבה נפרדת והזן תמלול ידני. ניתן להגדיל עד פי 4 ולגלול בתוך התמונה כדי לסמן שורות צפופות.
 4. סמן את אישור הבדיקה ושמור קובץ reference JSON מקומי. למדדים לכל שורה, כתוב כל שורה פיזית בשורה נפרדת בתיבת התמלול ובאותו סדר של התיבות.
 5. הרץ: python -m kitav_engine.evaluation.compare reference.json results\RUN_ID\results.json --output results\RUN_ID\evaluation.json
 6. פתח את evaluation.html שנוצר לצד קובץ ה-JSON.
