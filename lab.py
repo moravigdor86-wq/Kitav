@@ -558,9 +558,24 @@ def make_report(stamp: str, inventory: dict, sample: dict, local: dict, hybrid: 
     import html
     report_dir = RESULTS / stamp
     report_dir.mkdir(parents=True, exist_ok=True)
+    sample_image = Path(sample['image'])
+    sample_dimensions: dict[str, Any] = {}
+    try:
+        with Image.open(sample_image) as opened:
+            oriented = ImageOps.exif_transpose(opened)
+            sample_dimensions = {
+                'width': int(oriented.width),
+                'height': int(oriented.height),
+                'coordinate_space': 'exif_transposed_image_pixels',
+            }
+    except Exception as exc:
+        sample_dimensions = {
+            'dimension_error': f'{type(exc).__name__}: {exc}',
+            'coordinate_space': 'unavailable',
+        }
     data = {'created': datetime.now().isoformat(timespec='seconds'), 'version': '0.4.4',
-            'sample': {'id': sample['sample_id'], 'path': str(Path(sample['image']).resolve().relative_to(ROOT.resolve())),
-                       'sha256': sha256(Path(sample['image']))},
+            'sample': {'id': sample['sample_id'], 'path': str(sample_image.resolve().relative_to(ROOT.resolve())),
+                       'sha256': sha256(sample_image), **sample_dimensions},
             'environment': inventory, 'engines': {'kitav_local_segmentation': local, 'kitav_hybrid_segmentation': hybrid, 'automatic_selection': selection,
                 'tesseract': tess, 'heocr': heocr, 'r4d': r4d},
             'scope_note': 'This is a diagnostic engineering run. There is no verified human transcription ground truth; OCR accuracy and line segmentation F1 cannot be computed.'}
