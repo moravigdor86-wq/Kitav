@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .metrics import evaluate_document_payloads
+from .metrics import evaluate_document_payloads, line_detection_metrics
 
 
 def _read_payload(path: Path) -> dict[str, Any]:
@@ -223,7 +223,7 @@ def _benchmark_all_engines(
             line_results[key] = {
                 "source": candidate["source"],
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
-                **__import__("kitav_engine.evaluation.metrics", fromlist=["line_detection_metrics"]).line_detection_metrics(
+                **line_detection_metrics(
                     reference_lines, candidate["lines"], iou_threshold=iou_threshold
                 ),
             }
@@ -241,9 +241,9 @@ def _benchmark_all_engines(
     }.get(selected_engine)
 
     ocr_ranking = sorted(
-        (key for key, value in ocr_results.items() if value["text"]["cer"]["defined"]),
-        key=lambda key: (ocr_results[key]["text"]["cer"]["rate"], ocr_results[key]["text"]["wer"]["rate"]
-                         if ocr_results[key]["text"]["wer"]["defined"] else float("inf")),
+        (key for key, value in ocr_results.items() if value["cer"]["defined"]),
+        key=lambda key: (ocr_results[key]["cer"]["rate"], ocr_results[key]["wer"]["rate"]
+                         if ocr_results[key]["wer"]["defined"] else float("inf")),
     )
     line_ranking = sorted(
         (key for key, value in line_results.items() if isinstance(value, dict) and "f1" in value),
