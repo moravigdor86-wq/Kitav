@@ -233,8 +233,12 @@ def _has_complete_line_geometry(rows: Any, expected_count: Any) -> bool:
         expected = len(rows) if expected_count is None else int(expected_count)
     except (TypeError, ValueError):
         return False
+    # A skipped crop is not a failed OCR read: it was never attempted.
+    # An OCR error with valid geometry does count as attempted and is scored as empty text.
     usable_count = sum(
-        isinstance(row, dict) and (row.get("bbox") is not None or row.get("polygon") is not None)
+        isinstance(row, dict)
+        and (row.get("bbox") is not None or row.get("polygon") is not None)
+        and row.get("status") not in {"skipped", "not_run", "not_evaluated"}
         for row in rows
     )
     return expected >= 0 and usable_count >= expected
