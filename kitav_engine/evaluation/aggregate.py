@@ -46,9 +46,11 @@ def _sum_error_rates(items: list[dict[str, Any]], metric_name: str) -> dict[str,
     }
 
 
-def _coverage_counts(items: list[dict[str, Any]]) -> dict[str, int]:
+def _coverage_counts(items: list[dict[str, Any]], expected_pages: int) -> dict[str, int]:
     return {
         "pages_present": len(items),
+        "pages_expected": expected_pages,
+        "pages_missing": max(0, expected_pages - len(items)),
         "pages_full_coverage": sum(item.get("coverage_complete") is True for item in items),
         "pages_partial_or_unknown": sum(item.get("coverage_complete") is not True for item in items),
     }
@@ -127,7 +129,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         full = [item for item in items if item.get("coverage_complete") is True]
         ocr_results[key] = {
             "source": items[0].get("source"),
-            **_coverage_counts(items),
+            **_coverage_counts(items, len(verified_benchmarks)),
             "character_count_sum_full_coverage": sum(int(item.get("character_count", 0)) for item in full),
             "cer": _sum_error_rates(full, "cer"),
             "wer": _sum_error_rates(full, "wer"),
@@ -262,7 +264,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
     for key, item in result.get("ocr_engines", {}).items():
         ocr_rows.append(
             f"<tr><td>{esc(key)}</td><td>{_rate(item.get('cer'))}</td><td>{_rate(item.get('wer'))}</td>"
-            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}</td></tr>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}; חסרים: {item.get('pages_missing', 0)}</td></tr>"
         )
     line_rows = []
     for key, item in result.get("line_detection_engines", {}).items():
