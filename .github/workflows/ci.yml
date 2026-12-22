@@ -59,6 +59,7 @@ jobs:
         with:
           name: kitav-tested-source-${{ github.sha }}
           path: |
+            VERSION.txt
             lab.py
             engines/
             kitav_engine/
