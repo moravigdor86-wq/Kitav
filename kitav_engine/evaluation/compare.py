@@ -599,15 +599,16 @@ def _render_html_report(result: dict[str, Any]) -> str:
             ocr_line_rows.append(
                 "<tr>"
                 f"<td>{esc(key)}</td><td>{rate(cer)}</td><td>{rate(wer)}</td>"
-                f"<td>{count(metrics.get('matched_reference_lines')) if metrics else '—'} / {count(metrics.get('unmatched_reference_lines')) if metrics else '—'}</td>"
-                f"<td>{float(detection.get('f1', 0)) * 100:.2f}%</td>"
+                f"<td>{count(metrics.get('matched_reference_lines')) if metrics else '—'} / {count(metrics.get('unmatched_reference_lines')) if metrics else '—'} / {count(metrics.get('not_evaluated_reference_lines')) if metrics else '—'}</td>"
+                f"<td>{float(detection['f1']) * 100:.2f}%" if "f1" in detection else f"<span class='muted'>{esc(detection.get('reason', 'לא זמין'))}</span>"
+                f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
                 "</tr>"
             )
         sections.append(
             '<section><h2>השוואת OCR לפי שורה</h2>'
             '<p class="hint">השורות משויכות לתיבות האמת לפי חפיפה גאומטרית. קריאה ריקה נספרת כשגיאה.</p>'
-            '<table><thead><tr><th>מנוע</th><th>CER שורות</th><th>WER שורות</th><th>שורות מותאמות / חסרות</th><th>F1 גאומטרי</th></tr></thead>'
-            f'<tbody>{"".join(ocr_line_rows) or "<tr><td colspan=5>אין תוצאות OCR לפי שורה זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>CER שורות</th><th>WER שורות</th><th>מותאמות / חסרות / לא נבדקו</th><th>F1 גאומטרי</th><th>כיסוי</th></tr></thead>'
+            f'<tbody>{"".join(ocr_line_rows) or "<tr><td colspan=6>אין תוצאות OCR לפי שורה זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
