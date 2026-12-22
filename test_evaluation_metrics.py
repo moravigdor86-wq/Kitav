@@ -357,6 +357,20 @@ class EvaluationMetricsTests(unittest.TestCase):
         validator.feed(page)
         self.assertEqual(validator.open_cells, validator.closed_cells)
 
+    def test_html_report_does_not_call_missing_line_metrics_zero(self):
+        page = _render_html_report({
+            "text": {
+                "cer": {"defined": True, "rate": 0.0},
+                "wer": {"defined": True, "rate": 0.0},
+            },
+            "line_detection": {
+                "status": "not_available",
+                "reason": "both JSON objects must include a lines array",
+            },
+        })
+        self.assertIn("לא זמין — לא סופקו תיבות שורות", page)
+        self.assertNotIn("Line F1: <b>0.00%</b>", page)
+
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
         prediction = {"text": "תמלול שגוי", "lines": [[0, 0, 90, 20]]}
