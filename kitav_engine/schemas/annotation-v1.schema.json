@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kitav.local/schemas/annotation-v1.schema.json",
+  "title": "Kitav line-segmentation ground truth v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "sample_id",
+    "coordinate_space",
+    "annotation_status",
+    "image",
+    "lines"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "sample_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "coordinate_space": {
+      "const": "source_image_pixels"
+    },
+    "annotation_status": {
+      "enum": [
+        "unannotated",
+        "needs_review",
+        "ground_truth"
+      ]
+    },
+    "image": {
+      "type": "object",
+      "required": [
+        "path",
+        "width",
+        "height",
+        "sha256"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "source": {
+      "type": "object"
+    },
+    "reading_order": {
+      "type": "string"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "polygon"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "polygon": {
+            "$ref": "#/$defs/polygon"
+          },
+          "baseline": {
+            "$ref": "#/$defs/points"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reading_order": {
+            "type": "integer"
+          },
+          "region_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "points": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "polygon": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    }
+  }
+}

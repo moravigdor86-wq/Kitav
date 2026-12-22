@@ -1,0 +1,67 @@
+from pathlib import Path
+import unittest
+import re
+
+ROOT = Path(__file__).resolve().parent
+
+class InstallScriptTests(unittest.TestCase):
+    def test_native_windows_installer_does_not_install_kraken(self):
+        script=(ROOT/'scripts'/'install_engines.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('heocr-0.4.22-py3-none-any.whl',script)
+        self.assertIn('WSL2',script)
+        self.assertNotIn('pip install --prefer-binary --timeout 120 --retries 4 -r requirements-r4d-lab.txt',script)
+        self.assertNotIn("'.venv-r4d\\Scripts\\python.exe'",script)
+
+    def test_heocr_installer_pins_wheel_and_prepares_offline_models(self):
+        script=(ROOT/'scripts'/'install_engines.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('heocr-0.4.22-py3-none-any.whl',script)
+        self.assertIn('781af977e1c5015eb5e02061becacfc8e2db95867e55e30b817e4e4e4e6385a6',script)
+        self.assertIn('opencv-python-headless>=4.10,<5',script)
+        self.assertIn('HEOCR_MODELS',script)
+        self.assertIn('heocr-seg-handwriting-onnx-v1.onnx',script)
+        self.assertIn('da590ab68fa879aef0c360c2f1427fe94dd7d10379d99123b235c0da037ce1bd',script)
+        self.assertIn('--min-bytes 5078708',script)
+        self.assertIn('download_heocr.py',script)
+        self.assertNotIn('--download-model',script)
+        self.assertIn('heocr_environment_check.py',script)
+        self.assertIn('Tesseract',script)
+        # Do not redirect Tesseract to Kitav's Hebrew-only data folder.
+        self.assertNotRegex(script, r'(?im)^\s*\$env:TESSDATA_PREFIX\s*=')
+        lab_source=(ROOT/'lab.py').read_text(encoding='utf-8')
+        self.assertNotIn("os.environ['TESSDATA_PREFIX'] = str(tessdata_dir)", lab_source)
+        self.assertNotIn('R4d', script)
+
+    def test_worker_uses_hebrew_handwriting_options_explicitly(self):
+        worker=(ROOT/'engines'/'heocr_worker.py').read_text(encoding='utf-8')
+        self.assertIn('handwriting_auto_line', worker)
+        self.assertIn('handwriting_auto_page', worker)
+        self.assertIn('HEOCR_MODELS', worker)
+        self.assertIn('HEOCR_TESSERACT', worker)
+        self.assertNotIn('os.environ["TESSDATA_PREFIX"] = str(local_tessdata)', worker)
+
+    def test_heocr_probe_exists_and_compiles(self):
+        path=ROOT/'engines'/'heocr_environment_check.py'
+        source=path.read_text(encoding='utf-8')
+        compile(source, str(path), 'exec')
+        self.assertIn('HANDWRITING_READER', source)
+        self.assertIn('HANDWRITING_SEGMENTER_ONNX', source)
+        self.assertIn('locate', source)
+
+    def test_wsl_installer_pins_kraken_and_engine(self):
+        script=(ROOT/'scripts'/'install_kraken_wsl.sh').read_text(encoding='utf-8')
+        self.assertIn("kraken==7.0.2",script)
+        self.assertIn('pip install --no-deps -e',script)
+
+    def test_model_downloader_verifies_hashes(self):
+        script=(ROOT/'scripts'/'download_r4d_models_wsl.sh').read_text(encoding='utf-8')
+        self.assertIn('private storage',script)
+        self.assertIn('archival references',script)
+        self.assertIn('will not run kraken get',script)
+        self.assertIsNone(re.search(r'^\s*kraken\s+get\s+', script, re.MULTILINE))
+        ps1=(ROOT/'scripts'/'download_r4d_models_wsl.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('אינם זמינים להורדה ציבורית',ps1)
+        self.assertIn('אינו מנסה להריץ kraken get',ps1)
+        self.assertIsNone(re.search(r'^\s*kraken\s+get\s+', ps1, re.MULTILINE))
+
+if __name__ == '__main__':
+    unittest.main()

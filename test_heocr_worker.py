@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""Offline API-contract tests using a deliberately tiny fake HeOCR object."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("kitav_heocr_worker", ROOT / "engines" / "heocr_worker.py")
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+SPEC.loader.exec_module(MODULE)
+
+
+class FakeDoc:
+    def __init__(self, text: str):
+        self.text = text
+        self.unread = []
+
+    def to_json(self):
+        return {"document": {"blocks": [{"tool": "mock-line-reader", "route": "handwriting-line"}]}}
+
+    def to_alto(self, source):
+        return '<alto><Layout/></alto>'
+
+
+class FakeHeOCR:
+    def __init__(self):
+        self.calls = []
+
+    def extract(self, path, **kwargs):
+        self.calls.append({"path": str(path), "kwargs": dict(kwargs)})
+        return FakeDoc("טקסט בדיקה")
+
+
+class FakeModel:
+    def __init__(self, name, sha):
+        self.name = name
+        self.sha256 = sha
+        self.public_id = name
+
+
+class FakeHeOCRModels:
+    HANDWRITING_READER = FakeModel("reader", "a" * 64)
+    HANDWRITING_SEGMENTER_ONNX = FakeModel("segmenter", "b" * 64)
+
+    @staticmethod
+    def locate(model):
+        if model.name == "segmenter":
+            raise FileNotFoundError("test segmenter not installed")
+        return Path(__file__).resolve()
+
+    @staticmethod
+    def sha256_of(path):
+        import hashlib
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class HeOCRWorkerTests(unittest.TestCase):
+    def test_whole_page_and_all_line_crops_are_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "page.png"
+            Image.new("RGB", (502, 768), "white").save(image)
+            # Add simple Hebrew-like ink lines so the actual local segmenter has input.
+            from PIL import ImageDraw
+            with Image.open(image) as im:
+                draw = ImageDraw.Draw(im)
+                for y in range(80, 700, 27):
+                    draw.line((30, y, 470, y + 2), fill=(20, 30, 130), width=3)
+                im.save(image)
+            out = root / "out"
+            fake = FakeHeOCR()
+            result = MODULE.run_heocr(image, out, ROOT / "kitav_engine", heocr_module=fake,
+                                      heocr_models_module=FakeHeOCRModels)
+            self.assertEqual(result["status"], "success")
+            self.assertGreater(result["line_count_supplied"], 0)
+            self.assertEqual(result["line_read_success_count"], result["line_count_supplied"])
+            self.assertEqual(len(fake.calls), 1 + result["line_count_supplied"])
+            self.assertTrue(result["model_inventory"]["line_reader_ready"])
+            self.assertFalse(result["model_inventory"]["page_reader_ready"])
+            self.assertFalse(fake.calls[0]["kwargs"]["handwriting_auto_page"])
+            self.assertTrue(fake.calls[1]["kwargs"]["handwriting_auto_line"])
+            self.assertEqual(fake.calls[1]["kwargs"]["ocr_lang"], "heb")
+            self.assertTrue((out / "whole_page.json").is_file())
+            self.assertTrue((out / "whole_page.alto.xml").is_file())
+            self.assertTrue((out / "line_reads.json").is_file())
+            self.assertTrue((out / "line_text.txt").is_file())
+            self.assertEqual(len(list((out / "lines").glob("line_*.png"))), result["line_count_supplied"])
+
+    def test_max_lines_limit_is_respected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "page.png"
+            Image.new("RGB", (502, 768), "white").save(image)
+            from PIL import ImageDraw
+            with Image.open(image) as im:
+                draw = ImageDraw.Draw(im)
+                for y in range(80, 700, 25):
+                    draw.line((25, y, 475, y), fill=(10, 20, 130), width=3)
+                im.save(image)
+            fake = FakeHeOCR()
+            result = MODULE.run_heocr(image, root / "out", ROOT / "kitav_engine", max_lines=3,
+                                      heocr_module=fake, heocr_models_module=FakeHeOCRModels)
+            self.assertLessEqual(result["line_count_supplied"], 3)
+            self.assertEqual(len(fake.calls), 1 + result["line_count_supplied"])
+            self.assertTrue(all(call["kwargs"].get("handwriting_auto_line") is True for call in fake.calls[1:]))
+
+    def test_r4d_geometry_is_used_for_separate_line_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "page.png"
+            Image.new("RGB", (120, 80), "white").save(image)
+            from PIL import ImageDraw
+            with Image.open(image) as im:
+                draw = ImageDraw.Draw(im)
+                draw.line((8, 25, 110, 25), fill=(20, 20, 120), width=3)
+                im.save(image)
+            geom = root / "geometry.json"
+            geom.write_text(json.dumps({"lines": [{"order": 0, "polygon": [[5, 10], [115, 10], [115, 40], [5, 40]]}]}), encoding="utf-8")
+            fake = FakeHeOCR()
+            result = MODULE.run_heocr(image, root / "out", ROOT / "kitav_engine",
+                                      heocr_module=fake, r4d_geometry_path=geom, heocr_models_module=FakeHeOCRModels)
+            self.assertEqual(result["r4d_line_count_supplied"], 1)
+            self.assertEqual(result["r4d_line_read_success_count"], 1)
+            self.assertTrue((root / "out" / "r4d_lines" / "line_001.png").is_file())
+            self.assertEqual(len(fake.calls), 1 + result["line_count_supplied"] + 1)
+            self.assertTrue(fake.calls[-1]["kwargs"]["handwriting_auto_line"])
+
+    def test_page_route_is_enabled_only_when_verified_model_and_onnx_are_present(self):
+        class ReadyModels(FakeHeOCRModels):
+            @staticmethod
+            def locate(model):
+                return Path(__file__).resolve()
+
+        inventory = MODULE.inspect_heocr_models(ReadyModels)
+        self.assertTrue(inventory["line_reader_ready"])
+        # This sandbox intentionally has no ONNX Runtime, so a page model file
+        # by itself cannot enable the page route.
+        self.assertFalse(inventory["page_reader_ready"])
+
+
+
+if __name__ == "__main__":
+    unittest.main()

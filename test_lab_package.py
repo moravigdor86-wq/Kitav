@@ -1,0 +1,46 @@
+from pathlib import Path
+import json
+
+ROOT = Path(__file__).resolve().parent
+
+
+def test_public_package_contains_expected_sources_and_no_private_samples():
+    required = [
+        "lab.py", "engines/heocr_worker.py", "engines/heocr_environment_check.py",
+        "engines/r4d_worker.py", "requirements-lab.txt", "requirements-heocr-lab.txt",
+        "requirements-r4d-lab.txt", "README_מעבדה.txt", "kitav_engine/archival_models.json",
+        "kitav_engine/public_kraken_baselines.json", "בדיקת_תקינות_מודלים.py",
+        "scripts/install_kraken_wsl.sh", "scripts/download_r4d_models_wsl.sh",
+        "scripts/run_r4d_pipeline_wsl.sh", "test_hybrid_engine.py", "test_heocr_worker.py",
+        "test_heocr_environment_check.py", "test_r4d_pipeline.py", "test_install_scripts.py",
+        "kitav_engine/segmentation_lab/hybrid.py", "kitav_engine/segmentation_lab/geometry_refine.py",
+        ".github/workflows/ci.yml",
+    ]
+    for relative in required:
+        assert (ROOT / relative).is_file(), relative
+
+    # Private user documents and generated OCR outputs must never enter the public repo.
+    assert not (ROOT / "samples").exists()
+    assert not (ROOT / "results").exists()
+    assert not (ROOT / "lab_workspace").exists()
+    # Runtime model cache directories may be created empty; no model binaries are committed.
+    model_files = [p for p in (ROOT / "models").rglob("*") if p.is_file()] if (ROOT / "models").exists() else []
+    assert not model_files
+    forbidden_suffixes = {".onnx", ".traineddata", ".mlmodel", ".safetensors", ".pt", ".pth"}
+    assert not [p for p in ROOT.rglob("*") if p.is_file() and p.suffix.lower() in forbidden_suffixes]
+
+
+def test_archival_model_manifest_is_explicit_about_private_availability():
+    manifest = json.loads((ROOT / "kitav_engine" / "archival_models.json").read_text(encoding="utf-8"))
+    assert manifest["schema"] == "kitav_lab.archival_models.v1"
+    assert {item["id"] for item in manifest["models"]} == {"r4d", "a1", "r3h"}
+    assert all(item["publication_status"] == "unpublished" for item in manifest["models"])
+    assert all(item["weight_access"] == "private_storage" for item in manifest["models"])
+
+
+def test_public_kraken_manifest_has_licence_and_hash_metadata():
+    manifest = json.loads((ROOT / "kitav_engine" / "public_kraken_baselines.json").read_text(encoding="utf-8"))
+    assert {item["id"] for item in manifest["models"]} == {"blla", "biblia_01"}
+    for item in manifest["models"]:
+        assert item["license"]
+        assert len(item["sha256"]) == 64
