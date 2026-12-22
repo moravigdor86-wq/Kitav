@@ -18,6 +18,11 @@ button.primary{background:#174c78;color:#fff;border-color:#174c78}button:disable
 canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margin:0 auto;cursor:crosshair;touch-action:none;background:#fff}
 #empty{padding:55px 12px;color:#526170}.small{font-size:13px;color:#526170}.status{min-height:24px;font-weight:700}
 .count{font-weight:700}.good{color:#17663b}
+.line-list{display:grid;gap:6px;margin-top:10px}
+.line-item{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff;border:1px solid #d9e1e8;border-radius:7px;padding:7px 9px}
+.line-title{font-size:13px;direction:rtl}
+.line-actions{display:flex;gap:5px;align-items:center}
+.line-actions button{padding:4px 8px;font-size:13px}
 @media(max-width:760px){body{padding:9px}.panel{padding:11px}}
 </style>
 </head>
@@ -50,6 +55,7 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
 </div>
 <p class="small">100% מתאים את התמונה לאזור התצוגה. אפשר להגדיל עד פי 4; גלול בתוך האזור כדי לנוע במסמך.</p>
 <div class="stage" style="margin-top:10px"><canvas id="canvas" hidden aria-label="תצוגת המסמך וסימון תיבות השורות"></canvas><div id="empty">בחר תמונה כדי להתחיל לסמן שורות.</div></div>
+<div id="lineList" class="line-list" aria-label="רשימת השורות המסומנות"></div>
 </section>
 
 <section class="panel">
@@ -143,6 +149,70 @@ function drawBox(box, number, temporary) {
   ctx.fillText(String(number), box.x0 + 3, box.y0 + 2);
   ctx.restore();
 }
+function renderLineList() {
+  const list = $("lineList");
+  list.replaceChildren();
+  if (!boxes.length) {
+    const empty = document.createElement("p");
+    empty.className = "small";
+    empty.textContent = "אין שורות מסומנות עדיין.";
+    list.appendChild(empty);
+    return;
+  }
+  boxes.forEach((box, index) => {
+    const item = document.createElement("div");
+    item.className = "line-item";
+
+    const title = document.createElement("span");
+    title.className = "line-title";
+    title.textContent = "שורה " + (index + 1) + " · " +
+      "x:" + box.x0 + " y:" + box.y0 + " · " +
+      (box.x1 - box.x0) + "×" + (box.y1 - box.y0) + " px";
+
+    const actions = document.createElement("div");
+    actions.className = "line-actions";
+
+    const up = document.createElement("button");
+    up.type = "button";
+    up.textContent = "העלה";
+    up.title = "העבר שורה אחת למעלה בסדר הקריאה";
+    up.disabled = index === 0;
+    up.addEventListener("click", () => moveBox(index, -1));
+
+    const down = document.createElement("button");
+    down.type = "button";
+    down.textContent = "הורד";
+    down.title = "העבר שורה אחת למטה בסדר הקריאה";
+    down.disabled = index === boxes.length - 1;
+    down.addEventListener("click", () => moveBox(index, 1));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "מחק";
+    remove.title = "מחק רק את תיבת השורה הזאת";
+    remove.addEventListener("click", () => removeBox(index));
+
+    actions.append(up, down, remove);
+    item.append(title, actions);
+    list.appendChild(item);
+  });
+}
+
+function moveBox(index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= boxes.length) return;
+  [boxes[index], boxes[target]] = [boxes[target], boxes[index]];
+  redraw();
+  setStatus("סדר הקריאה עודכן.");
+}
+
+function removeBox(index) {
+  if (index < 0 || index >= boxes.length) return;
+  boxes.splice(index, 1);
+  redraw();
+  setStatus("השורה הוסרה. המספור וסדר הקריאה עודכנו.");
+}
+
 function redraw() {
   if (!sourceImage) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -152,6 +222,7 @@ function redraw() {
   $("lineCount").textContent = boxes.length + " שורות";
   $("undo").disabled = boxes.length === 0;
   $("clear").disabled = boxes.length === 0;
+  if (!dragStart) renderLineList();
   updateSaveState();
 }
 async function digestFile(file) {
@@ -174,6 +245,7 @@ $("imageFile").addEventListener("change", async (event) => {
   boxes = [];
   dragStart = null;
   liveBox = null;
+  renderLineList();
   $("transcript").value = "";
   $("verified").checked = false;
   $("imageMeta").textContent = "";
@@ -206,6 +278,7 @@ $("imageFile").addEventListener("change", async (event) => {
     $("zoomRange").value = "1";
     applyCanvasZoom();
     boxes = [];
+    renderLineList();
     const expected = $("sampleSha").value.trim().toLowerCase();
     const hashNote = sourceHash ? "SHA-256: " + sourceHash : "לא ניתן לחשב SHA-256 בדפדפן זה; אפשר להדביק את הטביעה מדוח KITAV.";
     $("imageMeta").textContent = file.name + " · " + canvas.width + "×" + canvas.height + " · " + hashNote;
@@ -224,6 +297,7 @@ $("imageFile").addEventListener("change", async (event) => {
     sourceFile = null;
     sourceHash = "";
     boxes = [];
+    renderLineList();
     canvas.hidden = true;
     $("empty").hidden = false;
     updateSaveState();
@@ -341,6 +415,7 @@ $("reset").addEventListener("click", () => {
   $("imageMeta").textContent = ""; canvas.hidden = true; $("empty").hidden = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   $("lineCount").textContent = "0 שורות";
+  renderLineList();
   setStatus("הטופס אופס.");
   updateSaveState();
 });
