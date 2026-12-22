@@ -142,6 +142,8 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         line_results[key] = {
             "source": items[0].get("source"),
             "pages_present": len(items),
+            "pages_expected": len(verified_benchmarks),
+            "pages_missing": max(0, len(verified_benchmarks) - len(items)),
             **_line_detection_summary(items, threshold),
         }
 
@@ -165,7 +167,13 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         }
 
     ocr_ranking = sorted(
-        (key for key, value in ocr_results.items() if value["cer"]["defined"]),
+        (
+            key for key, value in ocr_results.items()
+            if value["cer"]["defined"]
+            and value["pages_present"] == len(verified_benchmarks)
+            and value["pages_full_coverage"] == len(verified_benchmarks)
+            and len(verified_benchmarks) > 0
+        ),
         key=lambda key: (
             ocr_results[key]["cer"]["rate"],
             ocr_results[key]["wer"]["rate"] if ocr_results[key]["wer"]["defined"] else float("inf"),
@@ -177,7 +185,9 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             if value["cer"]["defined"]
             and value["pages_partial_or_unknown"] == 0
             and value["pages_without_line_text_reference"] == 0
-            and value["pages_full_coverage"] > 0
+            and value["pages_full_coverage"] == len(verified_benchmarks)
+            and value["pages_present"] == len(verified_benchmarks)
+            and len(verified_benchmarks) > 0
         ),
         key=lambda key: (
             ocr_line_results[key]["cer"]["rate"],
@@ -185,7 +195,11 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         ),
     )
     line_ranking = sorted(
-        line_results,
+        (
+            key for key, value in line_results.items()
+            if value["pages_present"] == len(verified_benchmarks)
+            and len(verified_benchmarks) > 0
+        ),
         key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
     )
 
@@ -255,7 +269,8 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
         line_rows.append(
             f"<tr><td>{esc(key)}</td><td>{item['precision'] * 100:.2f}%</td>"
             f"<td>{item['recall'] * 100:.2f}%</td><td>{item['f1'] * 100:.2f}%</td>"
-            f"<td>{item['true_positive']} / {item['false_positive']} / {item['false_negative']}</td></tr>"
+            f"<td>{item['true_positive']} / {item['false_positive']} / {item['false_negative']}</td>"
+            f"<td>{item.get('pages_present', 0)}/{item.get('pages_expected', 0)}</td></tr>"
         )
     line_ocr_rows = []
     for key, item in result.get("ocr_line_engines", {}).items():
@@ -283,7 +298,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
         f'עמודים עם תמלול שסומן כמאומת: <b>{result.get("reference", {}).get("human_verified_pages", 0)}</b> · '
         f'עמודים שלא נכללו כי לא סומנו כמאומתים: <b>{result.get("reference", {}).get("pages_not_marked_human_verified_excluded", 0)}</b></p></section>',
         table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], ocr_rows),
-        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN"], line_rows),
+        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN", "עמודים שנבדקו"], line_rows),
         table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], line_ocr_rows),
         table("עמודים שנכללו", ["מזהה", "אימות אנושי", "זהות מקור", "במדדים המאוחדים"], document_rows),
         "<section><h2>דירוגים</h2><ul>"
