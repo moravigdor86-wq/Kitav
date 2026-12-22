@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent
 
 def test_public_package_contains_expected_sources_and_no_private_samples():
     required = [
-        "lab.py", "engines/heocr_worker.py", "engines/heocr_environment_check.py",
+        "VERSION.txt", "lab.py", "engines/heocr_worker.py", "engines/heocr_environment_check.py",
         "engines/r4d_worker.py", "requirements-lab.txt", "requirements-heocr-lab.txt",
         "requirements-r4d-lab.txt", "README_מעבדה.txt", "kitav_engine/archival_models.json",
         "kitav_engine/public_kraken_baselines.json", "בדיקת_תקינות_מודלים.py",
