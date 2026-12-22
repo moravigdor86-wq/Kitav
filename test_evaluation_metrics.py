@@ -34,6 +34,23 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(sources["text_source"], "heocr.text_from_line_crops")
         self.assertEqual(sources["line_source"], "kitav_hybrid_segmentation.predictions")
 
+    def test_lab_results_uses_the_segmentation_engine_selected_by_auto_router(self):
+        report = {
+            "engines": {
+                "automatic_selection": {"selected_engine": "legacy_local_fallback"},
+                "kitav_hybrid_segmentation": {
+                    "predictions": [{"bbox": [20, 20, 120, 40]}],
+                },
+                "kitav_local_segmentation": {
+                    "predictions": [{"bbox": [10, 10, 110, 30]}],
+                },
+            },
+        }
+        adapted, sources = _adapt_prediction(report)
+
+        self.assertEqual(adapted["lines"], [{"bbox": [10, 10, 110, 30]}])
+        self.assertEqual(sources["line_source"], "kitav_local_segmentation.predictions")
+
     def test_lab_results_falls_back_to_tesseract_when_heocr_has_no_text(self):
         report = {
             "engines": {
