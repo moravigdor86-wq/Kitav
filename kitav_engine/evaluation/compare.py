@@ -105,7 +105,7 @@ def _adapt_prediction(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str
     return adapted, sources
 
 
-def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, str]]:
+def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Collect independent OCR readings from the lab report, never mixing engines."""
     heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
     tesseract = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
