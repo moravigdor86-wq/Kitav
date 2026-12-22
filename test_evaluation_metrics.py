@@ -404,6 +404,30 @@ class EvaluationMetricsTests(unittest.TestCase):
         validator.feed(page)
         self.assertEqual(validator.open_cells, validator.closed_cells)
 
+    def test_cli_accepts_html_output_path_and_keeps_json_sidecar(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            reference_path = root / "reference.json"
+            prediction_path = root / "prediction.json"
+            html_path = root / "report.html"
+            json_path = root / "report.json"
+            reference_path.write_text(json.dumps({"text": "שלום"}), encoding="utf-8")
+            prediction_path.write_text(json.dumps({"text": "שלום"}), encoding="utf-8")
+
+            output = StringIO()
+            with redirect_stdout(output):
+                exit_code = evaluation_main([
+                    str(reference_path), str(prediction_path), "--output", str(html_path)
+                ])
+
+            self.assertEqual(exit_code, 0)
+            self.assertIn("<!doctype html>", html_path.read_text(encoding="utf-8"))
+            self.assertEqual(json.loads(json_path.read_text(encoding="utf-8"))["schema"],
+                             "kitav.evaluation.result.v1")
+            response = json.loads(output.getvalue())
+            self.assertEqual(response["html_report"], str(html_path.resolve()))
+            self.assertEqual(response["report"], str(json_path.resolve()))
+
     def test_html_report_does_not_call_missing_line_metrics_zero(self):
         page = _render_html_report({
             "text": {
