@@ -278,6 +278,38 @@ def _benchmark_all_engines(
     }
 
 
+def _check_source_identity(
+    reference: dict[str, Any],
+    prediction_payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Reject a reference transcription for a different source image."""
+    reference_image = reference.get("image")
+    reference_image = reference_image if isinstance(reference_image, dict) else {}
+    reference_sha = reference.get("image_sha256") or reference_image.get("sha256")
+    sample = prediction_payload.get("sample")
+    sample = sample if isinstance(sample, dict) else {}
+    prediction_sha = sample.get("sha256")
+
+    if reference_sha and prediction_sha:
+        if str(reference_sha).lower() != str(prediction_sha).lower():
+            raise ValueError(
+                "reference image SHA-256 does not match the source image in lab results.json; "
+                "check that both files refer to the exact same image"
+            )
+        status = "verified_match"
+    elif reference_sha or prediction_sha:
+        status = "partial_identity"
+    else:
+        status = "not_available"
+
+    return {
+        "status": status,
+        "reference_sha256": reference_sha,
+        "prediction_sha256": prediction_sha,
+        "same_source_verified": status == "verified_match",
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Compare local OCR text and line boxes against human-verified reference data."
@@ -303,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         result["prediction_sources"] = prediction_sources
         if prediction_sources.get("format") == "kitav_lab_results_json":
+            result["source_identity"] = _check_source_identity(reference, raw_prediction)
             result["multi_engine_benchmark"] = _benchmark_all_engines(
                 reference, raw_prediction["engines"],
                 iou_threshold=args.iou_threshold,
