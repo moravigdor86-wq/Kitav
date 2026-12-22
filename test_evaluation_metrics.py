@@ -199,6 +199,7 @@ class EvaluationMetricsTests(unittest.TestCase):
         }
         engines = {
             "heocr": {
+                "text_from_line_crops": "א\nב",
                 "line_count_detected": 3,
                 "line_count_supplied": 2,
                 "line_crop_limit": 2,
