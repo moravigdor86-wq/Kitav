@@ -52,3 +52,23 @@ jobs:
         shell: bash
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
+
+      - name: Upload tested source package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitav-tested-source-${{ github.sha }}
+          path: |
+            lab.py
+            engines/
+            kitav_engine/
+            scripts/
+            test_*.py
+            requirements*.txt
+            *.bat
+            README_LAB.md
+            README_מעבדה.txt
+            CHANGELOG_מעבדה.txt
+            model_integrity.py
+            check_models.bat
+          retention-days: 14
