@@ -36,7 +36,9 @@ class EvaluationMetricsTests(unittest.TestCase):
             "heocr": {
                 "text_from_line_crops": "ברוך הבא",
                 "whole_page": {"text": "ברוך"},
+                "line_count_detected": 2,
                 "line_count_supplied": 2,
+                "line_evaluation_complete": True,
                 "line_reads": [
                     {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
                     {"status": "success", "bbox": [0, 30, 100, 50], "text": "הבא"},
@@ -126,6 +128,9 @@ class EvaluationMetricsTests(unittest.TestCase):
         }
         engines = {
             "heocr": {
+                "line_count_detected": 2,
+                "line_count_supplied": 2,
+                "line_evaluation_complete": True,
                 "line_reads": [
                     {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
                     {"status": "error", "bbox": [0, 30, 100, 50], "text": ""},
@@ -155,6 +160,35 @@ class EvaluationMetricsTests(unittest.TestCase):
             result["rankings"]["line_ocr_by_lowest_cer_then_wer"][0],
             "tesseract_line_crops",
         )
+
+    def test_capped_heocr_line_run_requires_explicit_partial_status(self):
+        reference = {
+            "text": "א\nב\nג",
+            "lines": [
+                {"bbox": [0, 0, 80, 20], "text": "א"},
+                {"bbox": [0, 30, 80, 50], "text": "ב"},
+                {"bbox": [0, 60, 80, 80], "text": "ג"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "line_count_detected": 3,
+                "line_count_supplied": 2,
+                "line_crop_limit": 2,
+                "line_evaluation_complete": False,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 80, 20], "text": "א"},
+                    {"status": "success", "bbox": [0, 30, 80, 50], "text": "ב"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        self.assertFalse(result["ocr_engines"]["heocr_line_crops"]["coverage_complete"])
+        self.assertFalse(result["ocr_line_engines"]["heocr_line_crops"]["coverage_complete"])
+        self.assertNotIn("heocr_line_crops", result["rankings"]["ocr_by_lowest_cer_then_wer"])
+        self.assertNotIn("heocr_line_crops", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
 
     def test_skipped_line_crop_with_bbox_makes_coverage_incomplete(self):
         reference = {
