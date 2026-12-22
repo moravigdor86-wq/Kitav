@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kitav — סימון אמת למסמך</title>
+<style>
+:root{font-family:Arial,"Noto Sans Hebrew",sans-serif;color:#17212b;background:#f2f5f8}
+*{box-sizing:border-box}body{margin:0;padding:18px;line-height:1.55}
+main{max-width:1200px;margin:0 auto}h1{font-size:25px;margin:0 0 5px}h2{font-size:18px;margin:0 0 10px}
+p{margin:5px 0 12px}.panel{background:#fff;border:1px solid #d8e0e8;border-radius:12px;padding:15px;margin:12px 0}
+label{display:block;font-weight:700;margin:7px 0 4px}
+input[type=text],textarea{width:100%;border:1px solid #bec9d4;border-radius:7px;padding:9px;font:inherit;background:#fff}
+textarea{min-height:170px;resize:vertical;direction:rtl}input[type=file]{max-width:100%;font:inherit}
+button{border:1px solid #9eacba;background:#f8fafc;border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}
+button.primary{background:#174c78;color:#fff;border-color:#174c78}button:disabled{opacity:.45;cursor:not-allowed}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stage{background:#e7edf3;border:1px dashed #aab7c4;border-radius:8px;min-height:180px;padding:10px;text-align:center}
+canvas{display:block;max-width:100%;max-height:68vh;width:auto;height:auto;margin:0 auto;cursor:crosshair;touch-action:none;background:#fff}
+#empty{padding:55px 12px;color:#526170}.small{font-size:13px;color:#526170}.status{min-height:24px;font-weight:700}
+.count{font-weight:700}.good{color:#17663b}
+@media(max-width:760px){body{padding:9px}.panel{padding:11px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Kitav — סימון אמת למסמך</h1>
+<p>כלי מקומי להכנת תמלול אמת וסימון שורות. התמונה נשארת במחשב ואינה נשלחת לשום שרת.</p></header>
+
+<section class="panel">
+<h2>1. בחירת מסמך</h2>
+<label for="imageFile">בחר תמונה מקומית (PNG, JPEG או WebP)</label>
+<input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp">
+<p class="small">יש לבחור בדיוק את אותו קובץ תמונה שהועבר להרצת KITAV. אין לסובב או לשנות את גודל התמונה לפני הסימון.</p>
+<div id="imageMeta" class="small"></div>
+<label for="sampleSha">SHA-256 מדוח KITAV (אופציונלי, אך מומלץ)</label>
+<input id="sampleSha" type="text" dir="ltr" placeholder="הדבק כאן sample.sha256 מתוך results.json">
+<p class="small">הכלי מחשב גם את טביעת הקובץ שנבחר. אם היא שונה מהטביעה בדוח, תוצג אזהרה לפני השמירה.</p>
+</section>
+
+<section class="panel">
+<h2>2. סימון שורות</h2>
+<p>גרור עם העכבר או עם האצבע מלמעלה למטה סביב כל שורת טקסט. כל מלבן הוא שורה אחת. סמן לפי סדר הקריאה במסמך. אפשר לבטל את הסימון האחרון.</p>
+<div class="controls"><button id="undo" disabled>בטל שורה אחרונה</button><button id="clear" disabled>נקה את כל הסימונים</button><span class="count" id="lineCount">0 שורות</span></div>
+<div class="stage" style="margin-top:10px"><canvas id="canvas" hidden aria-label="תצוגת המסמך וסימון תיבות השורות"></canvas><div id="empty">בחר תמונה כדי להתחיל לסמן שורות.</div></div>
+</section>
+
+<section class="panel">
+<h2>3. תמלול אמת</h2>
+<label for="transcript">העתק לכאן את הטקסט לאחר בדיקה ידנית, באותו סדר קריאה</label>
+<textarea id="transcript" placeholder="הקלד או הדבק כאן את התמלול המדויק..."></textarea>
+<p class="small">ניקוד, סימני פיסוק, אותיות סופיות ורווחים יישמרו כפי שהוזנו. קובץ המדדים אינו כולל את תוכן התמלול.</p>
+<label><input id="verified" type="checkbox"> בדקתי את התמלול ואת כל תיבות השורות מול המסמך המקורי, והם מייצגים סימון אמת אנושי.</label>
+<div class="controls" style="margin-top:12px"><button id="save" class="primary" disabled>שמור קובץ אמת JSON</button><button id="reset">אפס את הטופס</button></div>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+</section>
+
+<section class="panel small">
+<strong>כללי סימון חשובים</strong>
+<ul>
+<li>סמן את כל שורות הטקסט שבתחום הבדיקה — גם שורה שקשה לקרוא.</li>
+<li>אל תכניס שתי שורות לתיבה אחת ואל תפצל שורה אחת לשתי תיבות.</li>
+<li>תיבות האמת צריכות להקיף את גוף השורה ולא אזורים ריקים גדולים.</li>
+<li>אם המסמך מכיל כמה טורים, סמן לפי סדר הקריאה המתאים למסמך.</li>
+<li>קובץ האמת מכיל תמלול ותיבות שסומנו. שמור אותו באופן פרטי ואל תעלה אותו למאגר הציבורי.</li>
+</ul>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const canvas = $("canvas");
+const ctx = canvas.getContext("2d");
+let sourceImage = null;
+let sourceFile = null;
+let sourceHash = "";
+let boxes = [];
+let dragStart = null;
+let liveBox = null;
+
+function setStatus(message, good=false) {
+  $("status").textContent = message;
+  $("status").className = good ? "status good" : "status";
+}
+function clamp(value, max) { return Math.max(0, Math.min(max, value)); }
+function pointFromEvent(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: clamp((event.clientX - rect.left) * canvas.width / rect.width, canvas.width),
+    y: clamp((event.clientY - rect.top) * canvas.height / rect.height, canvas.height)
+  };
+}
+function updateSaveState() {
+  $("save").disabled = !sourceImage || !$("verified").checked;
+}
+function drawBox(box, number, temporary) {
+  const width = box.x1 - box.x0;
+  const height = box.y1 - box.y0;
+  ctx.save();
+  ctx.lineWidth = Math.max(2, canvas.width / 900);
+  ctx.strokeStyle = temporary ? "#d17a00" : "#087b53";
+  ctx.fillStyle = temporary ? "rgba(209,122,0,.10)" : "rgba(8,123,83,.08)";
+  ctx.fillRect(box.x0, box.y0, width, height);
+  ctx.strokeRect(box.x0, box.y0, width, height);
+  const fontSize = Math.max(14, Math.round(canvas.width / 65));
+  ctx.font = "bold " + fontSize + "px Arial";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.lineWidth = Math.max(3, fontSize / 5);
+  ctx.strokeStyle = "#fff";
+  ctx.strokeText(String(number), box.x0 + 3, box.y0 + 2);
+  ctx.fillStyle = temporary ? "#a65d00" : "#006b45";
+  ctx.fillText(String(number), box.x0 + 3, box.y0 + 2);
+  ctx.restore();
+}
+function redraw() {
+  if (!sourceImage) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(sourceImage, 0, 0, canvas.width, canvas.height);
+  boxes.forEach((box, index) => drawBox(box, index + 1, false));
+  if (liveBox) drawBox(liveBox, boxes.length + 1, true);
+  $("lineCount").textContent = boxes.length + " שורות";
+  $("undo").disabled = boxes.length === 0;
+  $("clear").disabled = boxes.length === 0;
+  updateSaveState();
+}
+async function digestFile(file) {
+  try {
+    if (!globalThis.crypto || !crypto.subtle) return "";
+    const bytes = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  } catch (_error) { return ""; }
+}
+$("imageFile").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  image.onload = async () => {
+    sourceFile = file;
+    sourceImage = image;
+    sourceHash = await digestFile(file);
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.hidden = false;
+    $("empty").hidden = true;
+    boxes = [];
+    const expected = $("sampleSha").value.trim().toLowerCase();
+    const hashNote = sourceHash ? "SHA-256: " + sourceHash : "לא ניתן לחשב SHA-256 בדפדפן זה; אפשר להדביק את הטביעה מדוח KITAV.";
+    $("imageMeta").textContent = file.name + " · " + canvas.width + "×" + canvas.height + " · " + hashNote;
+    if (expected && sourceHash && expected !== sourceHash) {
+      setStatus("אזהרה: טביעת הקובץ אינה תואמת לדוח KITAV. בדוק שנבחר אותו מסמך בדיוק.");
+    } else {
+      setStatus("התמונה נטענה מקומית. סמן את כל השורות לפי הסדר.");
+    }
+    URL.revokeObjectURL(url);
+    redraw();
+  };
+  image.onerror = () => {
+    URL.revokeObjectURL(url);
+    setStatus("לא ניתן לפתוח את התמונה בדפדפן הזה. נסה PNG או JPEG.");
+  };
+  image.src = url;
+});
+$("sampleSha").addEventListener("input", () => {
+  const expected = $("sampleSha").value.trim().toLowerCase();
+  if (sourceHash && expected && expected !== sourceHash) setStatus("אזהרה: טביעת הקובץ שונה מהטביעה שהודבקה מדוח KITAV.");
+  else if (sourceImage) setStatus("טביעת הקובץ תואמת או טרם הוזנה.");
+});
+canvas.addEventListener("pointerdown", (event) => {
+  if (!sourceImage) return;
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  dragStart = pointFromEvent(event);
+  liveBox = {x0:dragStart.x,y0:dragStart.y,x1:dragStart.x,y1:dragStart.y};
+  redraw();
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (!dragStart || !sourceImage) return;
+  event.preventDefault();
+  const point = pointFromEvent(event);
+  liveBox = {
+    x0: Math.min(dragStart.x, point.x), y0: Math.min(dragStart.y, point.y),
+    x1: Math.max(dragStart.x, point.x), y1: Math.max(dragStart.y, point.y)
+  };
+  redraw();
+});
+function finishDrawing() {
+  if (!dragStart || !liveBox) return;
+  const width = liveBox.x1 - liveBox.x0;
+  const height = liveBox.y1 - liveBox.y0;
+  if (width >= 4 && height >= 4) {
+    boxes.push({x0:Math.round(liveBox.x0),y0:Math.round(liveBox.y0),x1:Math.round(liveBox.x1),y1:Math.round(liveBox.y1)});
+    setStatus("נוספה שורה " + boxes.length + ".");
+  } else setStatus("הסימון קטן מדי ולכן לא נשמר.");
+  dragStart = null;
+  liveBox = null;
+  redraw();
+}
+canvas.addEventListener("pointerup", finishDrawing);
+canvas.addEventListener("pointercancel", finishDrawing);
+$("undo").addEventListener("click", () => { boxes.pop(); setStatus("הסימון האחרון הוסר."); redraw(); });
+$("clear").addEventListener("click", () => { boxes = []; setStatus("כל הסימונים הוסרו."); redraw(); });
+$("verified").addEventListener("change", updateSaveState);
+$("save").addEventListener("click", () => {
+  if (!sourceImage || !$("verified").checked) return;
+  const expected = $("sampleSha").value.trim().toLowerCase();
+  if (expected && sourceHash && expected !== sourceHash) {
+    setStatus("לא ניתן לשמור: טביעת התמונה אינה תואמת לדוח KITAV.");
+    return;
+  }
+  const payload = {
+    schema: "kitav.evaluation.reference.v1",
+    human_verified: true,
+    image: {
+      filename: sourceFile ? sourceFile.name : null,
+      sha256: sourceHash || expected || null,
+      width: canvas.width,
+      height: canvas.height
+    },
+    text: $("transcript").value,
+    lines: boxes.map((box, index) => ({
+      id: "gt_line_" + String(index + 1).padStart(4, "0"),
+      reading_order: index,
+      bbox: [box.x0, box.y0, box.x1, box.y1]
+    })),
+    annotation: {
+      tool: "Kitav offline reference annotator",
+      version: "1.0",
+      created_at_utc: new Date().toISOString(),
+      line_geometry: "axis_aligned_boxes_in_displayed_image_pixel_coordinates"
+    }
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json;charset=utf-8"});
+  const blobUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = blobUrl;
+  anchor.download = "kitav-reference-" + Date.now() + ".json";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(blobUrl);
+  setStatus("קובץ האמת נשמר. שמור אותו במקום פרטי יחד עם מסמך המקור.", true);
+});
+$("reset").addEventListener("click", () => {
+  if (!confirm("לאפס את הטופס ולמחוק את הסימונים והתמלול מהדף?")) return;
+  sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; dragStart = null; liveBox = null;
+  $("imageFile").value = ""; $("sampleSha").value = ""; $("transcript").value = ""; $("verified").checked = false;
+  $("imageMeta").textContent = ""; canvas.hidden = true; $("empty").hidden = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  $("lineCount").textContent = "0 שורות";
+  setStatus("הטופס אופס.");
+  updateSaveState();
+});
+</script>
+</body>
+</html>
