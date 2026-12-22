@@ -795,13 +795,19 @@ def main(argv: list[str] | None = None) -> int:
 
     encoded = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.output:
-        target = args.output.expanduser().resolve()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(encoded, encoding="utf-8")
-        html_target = target.with_suffix(".html")
+        requested_target = args.output.expanduser().resolve()
+        if requested_target.suffix.lower() == ".html":
+            html_target = requested_target
+            json_target = requested_target.with_suffix(".json")
+        else:
+            json_target = requested_target
+            html_target = requested_target.with_suffix(".html")
+        json_target.parent.mkdir(parents=True, exist_ok=True)
+        html_target.parent.mkdir(parents=True, exist_ok=True)
+        json_target.write_text(encoded, encoding="utf-8")
         html_target.write_text(_render_html_report(result), encoding="utf-8")
         print(json.dumps({
-            "report": str(target),
+            "report": str(json_target),
             "html_report": str(html_target),
             "schema": result["schema"],
         }, ensure_ascii=False))
