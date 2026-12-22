@@ -263,6 +263,30 @@ class EvaluationMetricsTests(unittest.TestCase):
             "not_available",
         )
 
+    def test_legacy_tesseract_line_records_are_not_assumed_complete(self):
+        reference = {
+            "text": "א\nב",
+            "lines": [
+                {"bbox": [0, 0, 80, 20], "text": "א"},
+                {"bbox": [0, 30, 80, 50], "text": "ב"},
+            ],
+        }
+        engines = {
+            "tesseract": {
+                # Older results.json files may only have the old limited crop list.
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 80, 20], "text": "א"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        self.assertFalse(result["ocr_engines"]["tesseract_line_crops"]["coverage_complete"])
+        self.assertFalse(result["ocr_line_engines"]["tesseract_line_crops"]["coverage_complete"])
+        self.assertNotIn("tesseract_line_crops", result["rankings"]["ocr_by_lowest_cer_then_wer"])
+        self.assertNotIn("tesseract_line_crops", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
     def test_full_tesseract_line_records_replace_truncated_preview(self):
         full_text = "א" * 7000
         reference = {
