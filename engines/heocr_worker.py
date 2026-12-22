@@ -391,12 +391,15 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
         with Image.open(image_path) as opened:
             page_image = ImageOps.exif_transpose(opened).convert("RGB")
         entries, segmentation_diagnostics = segment_page_hybrid(page_image)
+        detected_line_count = len(entries)
         line_root = output_dir / "lines"
         line_root.mkdir(parents=True, exist_ok=True)
         if max_lines > 0:
             entries = entries[:max_lines]
         result["segmentation"] = segmentation_diagnostics
+        result["line_count_detected"] = detected_line_count
         result["line_count_supplied"] = len(entries)
+        result["line_crop_limit"] = max_lines
         for index, entry in enumerate(entries, 1):
             crop = entry.get("crop")
             if crop is None:
@@ -423,8 +426,17 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
             (x.get("text") or "") if x.get("status") == "success" else ""
             for x in result["line_reads"])
         (output_dir / "line_text.txt").write_text(all_lines_text, encoding="utf-8")
+        result["line_evaluation_complete"] = (
+            len(entries) == detected_line_count
+            and len(result["line_reads"]) == len(entries)
+            and all(row.get("status") not in {"skipped", "not_run", "not_evaluated"}
+                    for row in result["line_reads"])
+        )
         (output_dir / "line_reads.json").write_text(
             json.dumps({"segmentation": segmentation_diagnostics,
+                        "line_count_detected": detected_line_count,
+                        "line_count_supplied": len(entries),
+                        "line_evaluation_complete": result["line_evaluation_complete"],
                         "lines": result["line_reads"]}, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as exc:
         result["line_segmentation_error"] = f"{type(exc).__name__}: {exc}"
