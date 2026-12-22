@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .metrics import evaluate_document_payloads, line_detection_metrics
+from .metrics import (
+    character_error_rate, evaluate_document_payloads, line_detection_metrics, word_error_rate,
+)
 
 
 def _read_payload(path: Path) -> dict[str, Any]:
@@ -188,6 +190,108 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
     return candidates
 
 
+def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Collect OCR text associated with detected line geometry from each reader."""
+    heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
+    tesseract = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
+    candidates: dict[str, dict[str, Any]] = {}
+
+    for key, source, rows in (
+        ("heocr_line_crops", "heocr.line_reads", heocr.get("line_reads")),
+        ("heocr_on_r4d_crops", "heocr.r4d_line_reads", heocr.get("r4d_line_reads")),
+        ("tesseract_line_crops", "tesseract.line_reads", tesseract.get("line_reads")),
+    ):
+        if not isinstance(rows, list):
+            continue
+        usable = [
+            row for row in rows
+            if isinstance(row, dict)
+            and (row.get("bbox") is not None or row.get("polygon") is not None)
+        ]
+        if usable:
+            candidates[key] = {
+                "source": source,
+                "lines": usable,
+                "ignored_records_without_geometry": len(rows) - len(usable),
+            }
+    return candidates
+
+
+def _evaluate_line_text(
+    reference_lines: list[Any],
+    prediction_lines: list[dict[str, Any]],
+    matches: list[dict[str, Any]],
+    *,
+    ignore_whitespace: bool,
+) -> dict[str, Any]:
+    """Score each human-annotated line against the geometrically matched OCR line."""
+    if not reference_lines or not all(
+        isinstance(line, dict) and isinstance(line.get("text"), str)
+        for line in reference_lines
+    ):
+        return {
+            "status": "not_available",
+            "reason": "reference lines need a string 'text' field on every line",
+        }
+
+    matched_by_reference = {
+        pair["reference_index"]: pair for pair in matches
+    }
+    total_cer_edits = total_cer_units = 0
+    total_wer_edits = total_wer_units = 0
+    per_line = []
+
+    for reference_index, reference_line in enumerate(reference_lines):
+        pair = matched_by_reference.get(reference_index)
+        prediction_index = pair["prediction_index"] if pair else None
+        prediction_text = ""
+        if prediction_index is not None:
+            value = prediction_lines[prediction_index].get("text")
+            prediction_text = value if isinstance(value, str) else ""
+
+        expected_text = reference_line["text"]
+        cer = character_error_rate(
+            expected_text, prediction_text, ignore_whitespace=ignore_whitespace
+        )
+        wer = word_error_rate(expected_text, prediction_text)
+
+        if cer["defined"]:
+            total_cer_edits += cer["edits"]
+            total_cer_units += cer["reference_units"]
+        if wer["defined"]:
+            total_wer_edits += wer["edits"]
+            total_wer_units += wer["reference_units"]
+
+        per_line.append({
+            "reference_index": reference_index,
+            "matched": pair is not None,
+            "prediction_index": prediction_index,
+            "bbox_iou": pair["bbox_iou"] if pair else None,
+            "cer": cer,
+            "wer": wer,
+        })
+
+    return {
+        "status": "evaluated",
+        "cer": {
+            "rate": total_cer_edits / total_cer_units if total_cer_units else None,
+            "edits": total_cer_edits,
+            "reference_units": total_cer_units,
+            "defined": total_cer_units > 0,
+        },
+        "wer": {
+            "rate": total_wer_edits / total_wer_units if total_wer_units else None,
+            "edits": total_wer_edits,
+            "reference_units": total_wer_units,
+            "defined": total_wer_units > 0,
+        },
+        "matched_reference_lines": sum(item["matched"] for item in per_line),
+        "unmatched_reference_lines": sum(not item["matched"] for item in per_line),
+        "unmatched_prediction_lines": len(prediction_lines) - len(matches),
+        "per_line": per_line,
+    }
+
+
 def _benchmark_all_engines(
     reference: dict[str, Any],
     engines: dict[str, Any],
@@ -216,8 +320,10 @@ def _benchmark_all_engines(
         }
 
     line_results: dict[str, Any] = {}
+    ocr_line_results: dict[str, Any] = {}
     reference_lines = reference.get("lines")
     line_candidates = _collect_line_candidates(engines)
+    ocr_line_candidates = _collect_ocr_line_candidates(engines)
     if isinstance(reference_lines, list):
         for key, candidate in line_candidates.items():
             line_results[key] = {
@@ -225,6 +331,26 @@ def _benchmark_all_engines(
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
                 **line_detection_metrics(
                     reference_lines, candidate["lines"], iou_threshold=iou_threshold
+                ),
+            }
+        for key, candidate in ocr_line_candidates.items():
+            geometry = line_detection_metrics(
+                reference_lines, candidate["lines"], iou_threshold=iou_threshold
+            )
+            ocr_line_results[key] = {
+                "source": candidate["source"],
+                "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
+                "line_detection": {
+                    "precision": geometry["precision"],
+                    "recall": geometry["recall"],
+                    "f1": geometry["f1"],
+                    "true_positive": geometry["true_positive"],
+                    "false_positive": geometry["false_positive"],
+                    "false_negative": geometry["false_negative"],
+                },
+                "text": _evaluate_line_text(
+                    reference_lines, candidate["lines"], geometry["matches"],
+                    ignore_whitespace=ignore_whitespace,
                 ),
             }
     else:
@@ -264,6 +390,7 @@ def _benchmark_all_engines(
         },
         "ocr_engines": ocr_results,
         "line_detection_engines": line_results,
+        "ocr_line_engines": ocr_line_results,
         "rankings": {
             "ocr_by_lowest_cer_then_wer": ocr_ranking,
             "line_detection_by_highest_f1": line_ranking,
