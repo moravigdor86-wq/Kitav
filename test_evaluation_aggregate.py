@@ -110,6 +110,7 @@ class AggregateEvaluationTests(unittest.TestCase):
                 tesseract_edits=0, tesseract_units=900,
                 line_tp=8, line_fp=0, line_fn=2,
                 heocr_line_edits=0, heocr_line_units=900,
+                capped_line_complete=False,
             ),
             _report(
                 human_verified=False, chars=1000,
@@ -147,8 +148,8 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(result["rankings"]["line_ocr_by_lowest_cer_then_wer"][0], "heocr_line_crops")
 
         capped = result["ocr_line_engines"]["tesseract_capped"]
-        self.assertEqual(capped["pages_partial_or_unknown"], 0)
-        self.assertEqual(capped["pages_full_coverage"], 2)
+        self.assertEqual(capped["pages_partial_or_unknown"], 1)
+        self.assertEqual(capped["pages_full_coverage"], 1)
         self.assertNotIn("tesseract_capped", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
 
     def test_missing_page_engine_is_not_ranked_as_full_dataset_result(self):
