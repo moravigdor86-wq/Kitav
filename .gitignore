@@ -1,0 +1,23 @@
+# Personal documents and OCR outputs
+samples/
+results/
+lab_workspace/
+logs/
+models/
+*.webp
+*.tif
+*.tiff
+*.jpg
+*.jpeg
+*.png
+
+# Python environments and caches
+.venv/
+.venv-*/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Local runtime state
+kraken_wsl_status.json
+heocr_environment_check.json
