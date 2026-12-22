@@ -44,6 +44,20 @@ The image is copied into a local-only workspace. Do not upload personal samples 
 - Private/unpublished R4d/A1/R3h weights are explicitly not downloadable from archived DOI references.
 - Public Kraken baseline metadata is documented in `kitav_engine/public_kraken_baselines.json`; no model weights are committed.
 
+## Local evaluation on a real document
+
+The lab includes an offline browser annotator at `kitav_engine/evaluation/annotate.html` (Windows launcher: `open_reference_annotator.bat`). Select the same source image used by `lab.py run`, draw one box per text line, and enter the human-verified transcript. To enable per-line CER/WER, enter one physical line per textarea line in matching reading order. The tool exports a local reference JSON with source SHA-256 and oriented image dimensions when supported.
+
+Run:
+
+```bash
+python -m kitav_engine.evaluation.compare reference.json results/RUN_ID/results.json --output results/RUN_ID/evaluation.json
+```
+
+The command writes JSON metrics and a readable HTML dashboard. The report compares all available HeOCR and Tesseract readings, Kitav Local/Hybrid and R4d line geometry, and per-line OCR where complete geometry is available. Tesseract reads all detected lines by default. Explicitly capped runs are marked partial and excluded from full-coverage ranking. Missing crops are not treated as OCR failures; failed OCR reads with valid geometry are scored as empty text. Source SHA-256 and oriented dimensions are checked before line-coordinate evaluation.
+
+Keep source images, reference JSON, transcripts, and run outputs local and out of the public repository.
+
 ## Evaluation integrity
 
-Synthetic regression tests validate segmentation geometry, API contracts, metadata, and failure handling. HeOCR/Kraken contract tests may use mocks. CER/WER/F1 are not reported without independently verified human transcripts and line annotations.
+Synthetic regression tests validate segmentation geometry, API contracts, metadata, privacy, and failure handling. HeOCR/Kraken contract tests may use mocks. CER/WER/F1 on handwritten content require independently verified human transcripts and line annotations; synthetic CI results do not establish OCR accuracy.
