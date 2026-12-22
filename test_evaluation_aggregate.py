@@ -182,14 +182,35 @@ class AggregateEvaluationTests(unittest.TestCase):
             line_tp=5, line_fp=0, line_fn=0,
             heocr_line_edits=1, heocr_line_units=50,
         )
-        result = aggregate_reports([report], ["private_page_label"])
+        result = aggregate_reports([report], ["<script>alert('x')</script>"])
         page = render_aggregate_html(result)
         self.assertIn("סיכום הערכות KITAV", page)
         self.assertIn("OCR בעמוד שלם", page)
         self.assertIn("חלוקת שורות", page)
-        self.assertIn("private_page_label", page)
+        self.assertIn("&lt;script&gt;alert(&#x27;x&#x27;)&lt;/script&gt;", page)
+        self.assertNotIn("<script>alert", page)
         self.assertNotIn("transcript", page.lower())
         self.assertIn("מדדי CER/WER", page)
+
+        from html.parser import HTMLParser
+
+        class CellValidator(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.opened = 0
+                self.closed = 0
+
+            def handle_starttag(self, tag, attrs):
+                if tag in {"td", "th"}:
+                    self.opened += 1
+
+            def handle_endtag(self, tag):
+                if tag in {"td", "th"}:
+                    self.closed += 1
+
+        validator = CellValidator()
+        validator.feed(page)
+        self.assertEqual(validator.opened, validator.closed)
 
     def test_cli_accepts_html_output_path_and_keeps_json_sidecar(self):
         with tempfile.TemporaryDirectory() as temporary:
