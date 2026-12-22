@@ -190,9 +190,14 @@ $("imageFile").addEventListener("change", async (event) => {
       URL.revokeObjectURL(url);
       return;
     }
+    const computedHash = await digestFile(file);
+    if (loadToken !== imageLoadToken) {
+      URL.revokeObjectURL(url);
+      return;
+    }
     sourceFile = file;
     sourceImage = image;
-    sourceHash = await digestFile(file);
+    sourceHash = computedHash;
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
     canvas.hidden = false;
