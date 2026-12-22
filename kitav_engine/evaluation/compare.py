@@ -58,11 +58,22 @@ def _adapt_prediction(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[str
             text_source = source_name
             break
 
-    line_candidates = [
-        ("kitav_hybrid_segmentation.predictions", engines.get("kitav_hybrid_segmentation")),
-        ("kitav_local_segmentation.predictions", engines.get("kitav_local_segmentation")),
-        ("heocr.line_reads", heocr),
-    ]
+    automatic_selection = (
+        engines.get("automatic_selection")
+        if isinstance(engines.get("automatic_selection"), dict) else {}
+    )
+    selected_engine = automatic_selection.get("selected_engine")
+    if selected_engine == "legacy_local_fallback":
+        segmentation_order = [
+            ("kitav_local_segmentation.predictions", engines.get("kitav_local_segmentation")),
+            ("kitav_hybrid_segmentation.predictions", engines.get("kitav_hybrid_segmentation")),
+        ]
+    else:
+        segmentation_order = [
+            ("kitav_hybrid_segmentation.predictions", engines.get("kitav_hybrid_segmentation")),
+            ("kitav_local_segmentation.predictions", engines.get("kitav_local_segmentation")),
+        ]
+    line_candidates = [*segmentation_order, ("heocr.line_reads", heocr)]
     selected_lines = None
     line_source = None
     ignored_line_records = 0
