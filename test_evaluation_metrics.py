@@ -91,6 +91,62 @@ class EvaluationMetricsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             _check_source_identity(reference, mismatching)
 
+    def test_per_line_ocr_metrics_penalize_failed_line_reads(self):
+        reference = {
+            "human_verified": True,
+            "text": "ברוך\nהבא",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "text": "ברוך"},
+                {"bbox": [0, 30, 100, 50], "text": "הבא"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
+                    {"status": "error", "bbox": [0, 30, 100, 50], "text": ""},
+                ],
+            },
+            "tesseract": {
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
+                    {"status": "success", "bbox": [0, 30, 100, 50], "text": "הבא"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        heocr = result["ocr_line_engines"]["heocr_line_crops"]["text"]
+        tesseract = result["ocr_line_engines"]["tesseract_line_crops"]["text"]
+        self.assertAlmostEqual(heocr["cer"]["rate"], 3 / 7)
+        self.assertAlmostEqual(heocr["wer"]["rate"], 0.5)
+        self.assertEqual(heocr["unmatched_reference_lines"], 0)
+        self.assertEqual(tesseract["cer"]["rate"], 0.0)
+        self.assertEqual(tesseract["wer"]["rate"], 0.0)
+        self.assertEqual(heocr["per_line"][1]["cer"]["edits"], 3)
+
+    def test_per_line_metrics_require_text_on_every_reference_line(self):
+        reference = {
+            "text": "תמלול",
+            "lines": [
+                {"bbox": [0, 0, 80, 20]},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "line_reads": [{"status": "success", "bbox": [0, 0, 80, 20], "text": "תמלול"}],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        self.assertEqual(
+            result["ocr_line_engines"]["heocr_line_crops"]["text"]["status"],
+            "not_available",
+        )
+
     def test_multi_engine_report_contains_metrics_but_not_transcripts(self):
         reference = {"text": "תמלול אמת", "lines": []}
         engines = {
