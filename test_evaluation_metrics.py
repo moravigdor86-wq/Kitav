@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from kitav_engine.evaluation.compare import (
-    _adapt_prediction, _benchmark_all_engines, _check_source_identity,
+    _adapt_prediction, _benchmark_all_engines, _check_source_identity, _render_html_report,
 )
 from kitav_engine.evaluation.metrics import (
     bbox_iou,
@@ -276,6 +276,37 @@ class EvaluationMetricsTests(unittest.TestCase):
         ]
         result = line_detection_metrics(reference, prediction, iou_threshold=0.5)
         self.assertEqual(result["true_positive"], 2)
+
+    def test_html_report_is_readable_and_does_not_expose_transcript_text(self):
+        reference = {
+            "human_verified": True,
+            "text": "טקסט סודי של מסמך",
+            "lines": [{"bbox": [0, 0, 100, 20], "text": "טקסט סודי"}],
+        }
+        engines = {
+            "automatic_selection": {"selected_engine": "hybrid_multiview"},
+            "heocr": {
+                "text_from_line_crops": "תוצאה פרטית",
+                "line_reads": [{"bbox": [0, 0, 100, 20], "text": "תוצאה פרטית", "status": "success"}],
+            },
+            "kitav_hybrid_segmentation": {"predictions": [{"bbox": [0, 0, 100, 20]}]},
+        }
+        result = {
+            "schema": "kitav.evaluation.result.v1",
+            "source_identity": {"status": "verified_match"},
+            "multi_engine_benchmark": _benchmark_all_engines(
+                reference, engines, iou_threshold=0.5, ignore_whitespace=False
+            ),
+        }
+        page = _render_html_report(result)
+
+        self.assertIn("דוח הערכה", page)
+        self.assertIn("השוואת זיהוי טקסט", page)
+        self.assertIn("השוואת חלוקת שורות", page)
+        self.assertIn("השוואת OCR לפי שורה", page)
+        self.assertIn("תמלול", page)
+        self.assertNotIn("טקסט סודי של מסמך", page)
+        self.assertNotIn("תוצאה פרטית", page)
 
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
