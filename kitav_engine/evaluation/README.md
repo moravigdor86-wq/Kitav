@@ -42,6 +42,16 @@ python -m kitav_engine.evaluation.compare reference.json results/RUN_ID/results.
 
 כל קובצי המקור, קובצי האמת ותוצאות ההרצה צריכים להישאר מקומיים. אל תעלה אותם ל-GitHub הציבורי.
 
+## איחוד תוצאות של כמה מסמכים
+
+לאחר שיצרת קובץ `evaluation.json` נפרד לכל עמוד עם תמלול אמת מאומת, אפשר לאחד אותם:
+
+~~~bash
+python -m kitav_engine.evaluation.aggregate results/page1/evaluation.json results/page2/evaluation.json --output results/aggregate.json
+~~~
+
+הפקודה יוצרת `aggregate.json` ו-`aggregate.html`. המדדים משוקללים נכון לפי סך התווים/המילים וסך TP/FP/FN — לא כממוצע פשוט של אחוזי העמודים. רק עמודים שסומנו `human_verified: true` נכנסים למדדים המאוחדים. מנוע שחסר בעמוד מאומת, או שלא כיסה את כל השורות/התמלול, לא יקבל דירוג כולל. קובצי המקור והתמלול אינם נכללים בדוח המאוחד.
+
 ## הפעלה ידנית עם קובצי JSON פשוטים
 
 מתוך תיקיית המאגר:
