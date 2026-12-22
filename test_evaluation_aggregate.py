@@ -132,6 +132,8 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(tesseract["cer"]["edits"], 10)
         self.assertEqual(tesseract["cer"]["reference_units"], 1000)
         self.assertEqual(tesseract["pages_full_coverage"], 2)
+        self.assertEqual(tesseract["pages_expected"], 2)
+        self.assertEqual(tesseract["pages_missing"], 0)
         self.assertEqual(result["rankings"]["ocr_by_lowest_cer_then_wer"][0], "tesseract_page_psm_6")
 
         lines = result["line_detection_engines"]["kitav_local"]
@@ -170,6 +172,7 @@ class AggregateEvaluationTests(unittest.TestCase):
         ]
         result = aggregate_reports(reports)
         self.assertEqual(result["line_detection_engines"]["kitav_local"]["pages_present"], 1)
+        self.assertEqual(result["line_detection_engines"]["kitav_local"]["pages_missing"], 1)
         self.assertNotIn("kitav_local", result["rankings"]["line_detection_by_highest_f1"])
 
     def test_aggregate_dashboard_contains_metrics_but_not_transcripts(self):
