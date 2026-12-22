@@ -14,6 +14,8 @@ def test_public_package_contains_expected_sources_and_no_private_samples():
         "scripts/run_r4d_pipeline_wsl.sh", "test_hybrid_engine.py", "test_heocr_worker.py",
         "test_heocr_environment_check.py", "test_tesseract_resilience.py",
         "test_r4d_pipeline.py", "test_install_scripts.py",
+        "kitav_engine/evaluation/__init__.py", "kitav_engine/evaluation/metrics.py",
+        "kitav_engine/evaluation/compare.py", "test_evaluation_metrics.py",
         "kitav_engine/segmentation_lab/hybrid.py", "kitav_engine/segmentation_lab/geometry_refine.py",
         ".github/workflows/ci.yml",
     ]
