@@ -36,7 +36,9 @@ jobs:
           $parts = Get-ChildItem kitav-source-ci.xz.b64.part-* | Sort-Object Name
           $encoded = ($parts | ForEach-Object { (Get-Content -Raw $_.FullName).Trim() }) -join ''
           [IO.File]::WriteAllBytes('kitav-source-ci.tar.xz', [Convert]::FromBase64String($encoded))
-          tar -xJf kitav-source-ci.tar.xz
+          python -c "import tarfile; tarfile.open('kitav-source-ci.tar.xz', 'r:xz').extractall(path='.', filter='data')"
+      - name: Prepare cross-platform test paths
+        run: python ci_overrides/prepare_ci.py
       - name: Install synthetic test dependencies
         run: |
           python -m pip install --upgrade pip
