@@ -87,13 +87,18 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertTrue(result["reference"]["human_verified"])
 
     def test_reference_image_hash_must_match_lab_source(self):
-        reference = {"image": {"sha256": "a" * 64}}
-        matching = {"sample": {"sha256": "A" * 64}}
+        reference = {"image": {"sha256": "a" * 64, "width": 100, "height": 50}}
+        matching = {"sample": {"sha256": "A" * 64, "width": 100, "height": 50}}
         result = _check_source_identity(reference, matching)
         self.assertEqual(result["status"], "verified_match")
         self.assertTrue(result["same_source_verified"])
+        self.assertEqual(result["dimensions_status"], "verified_match")
 
-        mismatching = {"sample": {"sha256": "b" * 64}}
+        dimension_mismatch = {"sample": {"sha256": "a" * 64, "width": 101, "height": 50}}
+        with self.assertRaisesRegex(ValueError, "dimensions do not match"):
+            _check_source_identity(reference, dimension_mismatch)
+
+        mismatching = {"sample": {"sha256": "b" * 64, "width": 100, "height": 50}}
         with self.assertRaisesRegex(ValueError, "does not match"):
             _check_source_identity(reference, mismatching)
 
