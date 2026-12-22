@@ -215,7 +215,8 @@ $("save").addEventListener("click", () => {
     human_verified: true,
     image: {
       filename: sourceFile ? sourceFile.name : null,
-      sha256: sourceHash || expected || null,
+      sha256: sourceHash || null,
+      expected_sha256_from_lab: expected || null,
       width: canvas.width,
       height: canvas.height
     },
