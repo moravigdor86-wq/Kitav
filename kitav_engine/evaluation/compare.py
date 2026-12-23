@@ -731,6 +731,12 @@ def _render_html_report(result: dict[str, Any]) -> str:
     def count(value: Any) -> str:
         return esc(value) if value is not None else "—"
 
+    def configuration_label(item: Any) -> str:
+        metadata = item.get("engine_metadata") if isinstance(item, dict) else None
+        if not isinstance(metadata, dict) or not metadata:
+            return "לא תועד"
+        return esc(json.dumps(metadata, ensure_ascii=False, sort_keys=True))
+
     benchmark = result.get("multi_engine_benchmark")
     benchmark = benchmark if isinstance(benchmark, dict) else {}
     identity = result.get("source_identity")
@@ -782,13 +788,14 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 f"<td>{count(item.get('character_count'))}</td>"
                 f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
                 f"<td class='muted'>{esc(item.get('source', ''))}</td>"
+                f"<td class='muted'>{configuration_label(item)}</td>"
                 "</tr>"
             )
         sections.append(
             '<section><h2>השוואת זיהוי טקסט — מסמך שלם</h2>'
             '<p class="hint">CER ו-WER נמוכים יותר טובים. המספרים מוצגים כשיעור שגיאה, לא כאחוז דיוק.</p>'
-            '<table><thead><tr><th>מנוע</th><th>CER</th><th>WER</th><th>תווים בפלט</th><th>כיסוי</th><th>מקור</th></tr></thead>'
-            f'<tbody>{"".join(ocr_rows) or "<tr><td colspan=6>אין תוצאות OCR זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>CER</th><th>WER</th><th>תווים בפלט</th><th>כיסוי</th><th>מקור</th><th>תצורת מנוע ומודלים</th></tr></thead>'
+            f'<tbody>{"".join(ocr_rows) or "<tr><td colspan=7>אין תוצאות OCR זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
@@ -804,13 +811,14 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 f"<td><b>{float(item.get('f1', 0)) * 100:.2f}%</b></td>"
                 f"<td>{count(item.get('true_positive'))} / {count(item.get('false_positive'))} / {count(item.get('false_negative'))}</td>"
                 f"<td class='muted'>{esc(item.get('source', ''))}</td>"
+                f"<td class='muted'>{configuration_label(item)}</td>"
                 "</tr>"
             )
         sections.append(
             '<section><h2>השוואת חלוקת שורות</h2>'
             '<p class="hint">P / R / F1 מוצגים כאחוזים. העמודה האחרונה: זיהויים נכונים / עודפים / חסרים.</p>'
-            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>TP / FP / FN</th><th>מקור</th></tr></thead>'
-            f'<tbody>{"".join(line_rows) or "<tr><td colspan=6>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>TP / FP / FN</th><th>מקור</th><th>תצורת מנוע ומודלים</th></tr></thead>'
+            f'<tbody>{"".join(line_rows) or "<tr><td colspan=7>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
@@ -822,13 +830,19 @@ def _render_html_report(result: dict[str, Any]) -> str:
             cer = metrics.get("cer") if isinstance(metrics, dict) else {}
             wer = metrics.get("wer") if isinstance(metrics, dict) else {}
             detection = item.get("line_detection") if isinstance(item.get("line_detection"), dict) else {}
+            f1_cell = (
+                f"<td>{float(detection['f1']) * 100:.2f}%</td>"
+                if "f1" in detection
+                else f"<td><span class='muted'>{esc(detection.get('reason', 'לא זמין'))}</span></td>"
+            )
             ocr_line_rows.append(
                 "<tr>"
                 f"<td>{esc(key)}</td><td>{rate(cer)}</td><td>{rate(wer)}</td>"
                 f"<td>{count(metrics.get('matched_reference_lines')) if metrics else '—'} / {count(metrics.get('unmatched_reference_lines')) if metrics else '—'} / {count(metrics.get('not_evaluated_reference_lines')) if metrics else '—'}</td>"
-                f"<td>{float(detection['f1']) * 100:.2f}%</td>" if "f1" in detection else f"<td><span class='muted'>{esc(detection.get('reason', 'לא זמין'))}</span></td>"
-                f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
-                "</tr>"
+                + f1_cell
+                + f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
+                + f"<td class='muted'>{configuration_label(item)}</td>"
+                + "</tr>"
             )
         per_line_rows = []
         for engine_key, item in (benchmark.get("ocr_line_engines") or {}).items():
@@ -868,8 +882,8 @@ def _render_html_report(result: dict[str, Any]) -> str:
         sections.append(
             '<section><h2>השוואת OCR לפי שורה</h2>'
             '<p class="hint">השורות משויכות לתיבות האמת לפי חפיפה גאומטרית. קריאה ריקה נספרת כשגיאה.</p>'
-            '<table><thead><tr><th>מנוע</th><th>CER שורות</th><th>WER שורות</th><th>מותאמות / חסרות / לא נבדקו</th><th>F1 גאומטרי</th><th>כיסוי</th></tr></thead>'
-            f'<tbody>{"".join(ocr_line_rows) or "<tr><td colspan=6>אין תוצאות OCR לפי שורה זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>CER שורות</th><th>WER שורות</th><th>מותאמות / חסרות / לא נבדקו</th><th>F1 גאומטרי</th><th>כיסוי</th><th>תצורת מנוע ומודלים</th></tr></thead>'
+            f'<tbody>{"".join(ocr_line_rows) or "<tr><td colspan=7>אין תוצאות OCR לפי שורה זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
