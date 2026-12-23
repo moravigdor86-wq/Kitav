@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 from pathlib import Path
@@ -19,6 +20,16 @@ def _read_report(path: Path) -> dict[str, Any]:
     if not isinstance(benchmark, dict):
         raise ValueError(f"{path} does not contain multi_engine_benchmark; run compare.py on a lab results.json first")
     return payload
+
+
+def _configuration_group_key(engine_key: str, item: dict[str, Any]) -> str:
+    """Separate the same engine when its model or software configuration differs."""
+    metadata = item.get("engine_metadata")
+    if not isinstance(metadata, dict) or not metadata:
+        return engine_key
+    encoded = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    fingerprint = hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:10]
+    return f"{engine_key}@{fingerprint}"
 
 
 def _sum_error_rates(items: list[dict[str, Any]], metric_name: str) -> dict[str, Any]:
@@ -144,19 +155,23 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
     for benchmark in verified_benchmarks:
         for key, item in (benchmark.get("ocr_engines") or {}).items():
             if isinstance(item, dict):
-                ocr_groups.setdefault(key, []).append(item)
+                group_key = _configuration_group_key(key, item)
+                ocr_groups.setdefault(group_key, []).append(item)
         for key, item in (benchmark.get("line_detection_engines") or {}).items():
             if isinstance(item, dict) and "true_positive" in item:
-                line_groups.setdefault(key, []).append(item)
+                group_key = _configuration_group_key(key, item)
+                line_groups.setdefault(group_key, []).append(item)
         for key, item in (benchmark.get("ocr_line_engines") or {}).items():
             if isinstance(item, dict):
-                ocr_line_groups.setdefault(key, []).append(item)
+                group_key = _configuration_group_key(key, item)
+                ocr_line_groups.setdefault(group_key, []).append(item)
 
     ocr_results: dict[str, Any] = {}
     for key, items in ocr_groups.items():
         full = [item for item in items if item.get("coverage_complete") is True]
         ocr_results[key] = {
             "source": items[0].get("source"),
+            "engine_metadata": items[0].get("engine_metadata"),
             **_coverage_counts(items, len(verified_benchmarks)),
             "character_count_sum_full_coverage": sum(int(item.get("character_count", 0)) for item in full),
             "cer": _sum_error_rates(full, "cer"),
@@ -171,6 +186,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         threshold = next(iter(thresholds))
         line_results[key] = {
             "source": items[0].get("source"),
+            "engine_metadata": items[0].get("engine_metadata"),
             "pages_present": len(items),
             "pages_expected": len(verified_benchmarks),
             "pages_missing": max(0, len(verified_benchmarks) - len(items)),
@@ -187,6 +203,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         ]
         ocr_line_results[key] = {
             "source": items[0].get("source"),
+            "engine_metadata": items[0].get("engine_metadata"),
             **_coverage_counts(items, len(verified_benchmarks)),
             "pages_with_line_text_reference": len(line_truth_items),
             "pages_without_line_text_reference": len(full) - len(line_truth_items),
