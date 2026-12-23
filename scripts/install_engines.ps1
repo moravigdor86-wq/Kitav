@@ -8,8 +8,8 @@ function Log($m) { $line = "$(Get-Date -Format s) $m"; $line | Tee-Object -FileP
 $BasePy = Join-Path $Root '.venv-lab\Scripts\python.exe'
 if (-not (Test-Path $BasePy)) { Write-Host 'תחילה הפעל התקנת_מעבדה.bat'; exit 1 }
 $PythonVersion = (& $BasePy -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>$null | Select-Object -Last 1).Trim()
-if ($LASTEXITCODE -ne 0 -or $PythonVersion -notin @('3.11','3.12','3.13')) {
-  Write-Host "גרסת Python של המעבדה אינה נתמכת ל-HeOCR: $PythonVersion. נדרשת Python 3.11–3.13 64-bit." -ForegroundColor Red
+if ($LASTEXITCODE -ne 0 -or $PythonVersion -notin @('3.11','3.12','3.13','3.14')) {
+  Write-Host "גרסת Python של המעבדה אינה נתמכת ל-HeOCR: $PythonVersion. נדרשת Python 3.11–3.14 64-bit." -ForegroundColor Red
   exit 1
 }
 
@@ -29,14 +29,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'יצירת .venv-heocr נכשלה' }
   }
   $HeocrPythonVersion = (& $HeocrPy -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>$null | Select-Object -Last 1).Trim()
-  if ($LASTEXITCODE -ne 0 -or $HeocrPythonVersion -notin @('3.11','3.12','3.13')) { throw "סביבת HeOCR משתמשת ב-Python לא נתמך: $HeocrPythonVersion" }
+  if ($LASTEXITCODE -ne 0 -or $HeocrPythonVersion -notin @('3.11','3.12','3.13','3.14')) { throw "סביבת HeOCR משתמשת ב-Python לא נתמך: $HeocrPythonVersion" }
 
   & $HeocrPy -m pip --version
   if ($LASTEXITCODE -ne 0) { throw 'pip אינו זמין בסביבת HeOCR' }
 
-  $Wheel = Join-Path $Root 'downloads\heocr-0.4.22-py3-none-any.whl'
+  $Wheel = Join-Path $Root 'downloads\heocr-0.4.23-py3-none-any.whl'
   New-Item -ItemType Directory -Force -Path (Split-Path $Wheel) | Out-Null
-  & $BasePy 'kitav_engine\download_heocr.py' --url 'https://files.pythonhosted.org/packages/71/e7/c26ef84259be5f8e9e826be673909b4be7ae17ae3d09e11ba4973070f218/heocr-0.4.22-py3-none-any.whl' --output $Wheel --sha256 '781af977e1c5015eb5e02061becacfc8e2db95867e55e30b817e4e4e4e6385a6' --attempts 6 --retry-delay 8
+  & $BasePy 'kitav_engine\download_heocr.py' --url 'https://files.pythonhosted.org/packages/50/27/eac4a94f7df5a9100c8c1f09594eff0ee475b03f72724b9afb02010aa408f8/heocr-0.4.23-py3-none-any.whl' --output $Wheel --sha256 '8b904cd830576dd9b13540e0e820bd587fd2f42fc509483148a43578a02928ed' --attempts 6 --retry-delay 8
   if ($LASTEXITCODE -ne 0) { throw 'הורדת HeOCR נכשלה. קובץ חלקי נשמר, וניתן להפעיל שוב כדי להמשיך.' }
 
   # Install from the SHA-256-verified official wheel. OpenCV is required by
@@ -63,7 +63,7 @@ try {
   }
   if ($TesseractPath) { $env:HEOCR_TESSERACT = $TesseractPath }
 
-  # The line reader is bundled in the 0.4.22 wheel. The whole-page manuscript
+  # The line reader is bundled in the 0.4.23 wheel. The whole-page manuscript
   # ONNX segmenter is a separate 5,078,708-byte model. Use the lab's resumable,
   # SHA-pinned downloader rather than a one-shot SDK download.
   Remove-Item Env:HF_HUB_OFFLINE -ErrorAction SilentlyContinue
@@ -103,7 +103,7 @@ try {
   }
 
   if ($ProbeData.capabilities.whole_page_hebrew_ocr_ready) {
-    $HeocrStatus = 'ready: HeOCR 0.4.22, bundled handwriting line reader verified, OpenCV worker dependency verified, Tesseract heb available'
+    $HeocrStatus = 'ready: HeOCR 0.4.23, bundled handwriting line reader verified, OpenCV worker dependency verified, Tesseract heb available'
   } else {
     $HeocrStatus = 'partial: HeOCR line reader and Kitav crops ready; Tesseract Hebrew executable/data not fully verified'
   }
