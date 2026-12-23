@@ -63,6 +63,12 @@ def test_heocr_runtime_pin_and_windows_installer_use_verified_0423():
     assert "0.4.22" not in installer
     assert "0.4.23" in runner
     assert (ROOT / "engines" / "verify_heocr_runtime.py").is_file()
+    verifier = (ROOT / "engines" / "verify_heocr_runtime.py").read_text(encoding="utf-8")
+    assert "HandwritingLineReader(" in verifier
+    assert "line_reader.read(synthetic_line)" in verifier
+    assert "synthetic_line_inference" in verifier
+    assert "alphabet_sha256=ALPHABET_SHA256" in verifier
+    assert "priors_sha256=PRIORS_SHA256" in verifier
 
 
 def test_windows_lab_installer_accepts_python_314_first():
