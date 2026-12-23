@@ -14,6 +14,13 @@ try {
     throw "קובץ התמונה לא נמצא: $ImagePath"
   }
 
+  # This known file is a KITAV overlay with red segmentation boxes, not the clean source.
+  $InputHash = (Get-FileHash -LiteralPath $ImagePath -Algorithm SHA256).Hash.ToLowerInvariant()
+  $KnownOverlayHash = 'c49835ad4ba381237b12f8169dcef66ba4bcd8331e1411cb9081ba93ee62569c'
+  if ($InputHash -eq $KnownOverlayHash) {
+    throw 'נבחרה תמונת Overlay עם קווי חלוקה אדומים, ולא תמונת המקור הנקייה. בחר את letter_1964_original.webp או את הסריקה המקורית ללא סימונים.'
+  }
+
   $HeocrPython = Join-Path $Root '.venv-heocr\Scripts\python.exe'
   $Worker = Join-Path $Root 'engines\heocr_worker.py'
   $EngineRoot = Join-Path $Root 'kitav_engine'
@@ -77,6 +84,7 @@ try {
     heocr_version = $Version
     python_version = $PythonVersion
     python_bits = $PythonBits
+    source_sha256 = $Result.source_sha256
     worker_exit_code = $WorkerExit
     worker_status = $Result.status
     total_runtime_seconds = $Result.run_duration_seconds

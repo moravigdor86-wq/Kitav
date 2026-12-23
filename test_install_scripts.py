@@ -106,6 +106,13 @@ class InstallScriptTests(unittest.TestCase):
         launcher=(ROOT/'בדיקת_HeOCR_שלב_1.bat').read_text(encoding='utf-8')
         self.assertIn('scripts\\run_heocr_stage1.ps1',launcher)
 
+    def test_stage1_rejects_known_overlay_image_and_records_source_hash(self):
+        script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('c49835ad4ba381237b12f8169dcef66ba4bcd8331e1411cb9081ba93ee62569c', script)
+        self.assertIn('Get-FileHash -LiteralPath $ImagePath -Algorithm SHA256', script)
+        self.assertIn('source_sha256 = $Result.source_sha256', script)
+        self.assertIn('תמונת המקור הנקייה', script)
+
     def test_stage1_requires_python_313_64_bit_and_separates_blank_reads(self):
         script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
         self.assertIn("$PythonVersion -ne '3.13'", script)
