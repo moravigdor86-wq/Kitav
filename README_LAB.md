@@ -46,7 +46,7 @@ The image is copied into a local-only workspace. Do not upload personal samples 
 
 ## Local evaluation on a real document
 
-The lab includes an offline browser annotator at `kitav_engine/evaluation/annotate.html` (Windows launcher: `open_reference_annotator.bat`). The annotator supports zoom up to 4×, scrolling for dense pages, individual line deletion, and reading-order reordering. Select the same source image used by `lab.py run`, draw one box per text line, and enter the human-verified transcript. To enable per-line CER/WER, enter one physical line per textarea line in matching reading order. The tool exports a local reference JSON with source SHA-256 and oriented image dimensions when supported.
+The lab includes an offline browser annotator at `kitav_engine/evaluation/annotate.html` (Windows launcher: `open_reference_annotator.bat`). The annotator supports zoom up to 4×, scrolling for dense pages, individual line deletion, reading-order reordering, and precise keyboard editing of selected boxes (arrow keys move; Alt+arrow adjusts edges; Delete removes; Escape deselects). Select the same source image used by `lab.py run`, draw one box per text line, and enter the human-verified transcript. To enable per-line CER/WER, enter one physical line per textarea line in matching reading order. The tool exports a local reference JSON with source SHA-256 and oriented image dimensions when supported.
 
 Run:
 
