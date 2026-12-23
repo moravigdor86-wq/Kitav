@@ -452,6 +452,7 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
         (out_dir/'line_ocr.txt').write_text(all_text, encoding='utf-8')
         (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
+            'hebrew_model_sha256': tess.get('hebrew_model_sha256'),
             'page_results': results, 'line_count': len(line_texts),
             'line_crops_tested': len(line_texts) + len([
                 row for row in line_errors if row.get('index') is not None
