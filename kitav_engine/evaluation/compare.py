@@ -693,6 +693,10 @@ def _check_source_identity(
     prediction_sha = _validated_sha256(
         sample.get("sha256"), "prediction image SHA-256"
     )
+    if reference_sha and expected_sha and reference_sha != expected_sha:
+        raise ValueError(
+            "the computed reference image SHA-256 does not match the expected hash copied from results.json"
+        )
 
     def dimensions(image: dict[str, Any], label: str) -> tuple[int | None, int | None]:
         parsed: list[int | None] = []
