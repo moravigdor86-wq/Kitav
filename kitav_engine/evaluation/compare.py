@@ -675,25 +675,27 @@ def _check_source_identity(
     reference: dict[str, Any],
     prediction_payload: dict[str, Any],
 ) -> dict[str, Any]:
-    """Reject a reference transcription for a different source image."""
+    """Validate source hashes and image dimensions before evaluating line geometry."""
     reference_image = reference.get("image")
     reference_image = reference_image if isinstance(reference_image, dict) else {}
     reference_sha = _validated_sha256(
         reference.get("image_sha256") or reference_image.get("sha256"),
         "reference image SHA-256",
     )
-    # If Web Crypto was unavailable in the local browser, the annotator keeps
-    # the SHA pasted by the user separate from a digest computed from the file.
+    # If Web Crypto was unavailable, the annotator keeps the pasted expected
+    # digest separate from a hash calculated from the selected file.
     expected_sha = _validated_sha256(
         reference_image.get("expected_sha256_from_lab"),
         "expected source image SHA-256",
     )
     sample = prediction_payload.get("sample")
     sample = sample if isinstance(sample, dict) else {}
-    prediction_sha = _validated_sha256(sample.get("sha256"), "prediction image SHA-256")
+    prediction_sha = _validated_sha256(
+        sample.get("sha256"), "prediction image SHA-256"
+    )
 
     def dimensions(image: dict[str, Any], label: str) -> tuple[int | None, int | None]:
-        parsed = []
+        parsed: list[int | None] = []
         for axis in ("width", "height"):
             raw = image.get(axis)
             if raw is None:
@@ -708,19 +710,40 @@ def _check_source_identity(
             if value <= 0 or str(value) != str(raw).strip():
                 raise ValueError(f"{label} image {axis} must be a positive integer")
             parsed.append(value)
-        return parsed[0], parsed[1]
+        width, height = parsed
+        if (width is None) != (height is None):
+            raise ValueError(f"{label} image width and height must either both be present or both be absent")
+        return width, height
 
-    reference_width, reference_height = dimensions(reference_image, "reference")
-    prediction_width, prediction_height = dimensions(sample, "prediction")
-    dimensions_status = "not_available"
-    if (reference_width is not None and prediction_width is not None
-            and reference_height is not None and prediction_height is not None):
-        if (reference_width, reference_height) != (prediction_width, prediction_height):
+    reference_dimensions = dimensions(reference_image, "reference")
+    prediction_dimensions = dimensions(sample, "prediction")
+    expected_dimensions_record = reference_image.get("expected_dimensions_from_lab")
+    expected_dimensions_record = (
+        expected_dimensions_record
+        if isinstance(expected_dimensions_record, dict) else {}
+    )
+    expected_dimensions = dimensions(expected_dimensions_record, "expected KITAV source")
+
+    for label, candidate in (
+        ("reference and KITAV", (reference_dimensions, prediction_dimensions)),
+        ("reference annotation and expected KITAV", (reference_dimensions, expected_dimensions)),
+        ("expected KITAV and run report", (expected_dimensions, prediction_dimensions)),
+    ):
+        left, right = candidate
+        if left != (None, None) and right != (None, None) and left != right:
             raise ValueError(
-                "reference image dimensions do not match the oriented image dimensions in lab results.json; "
-                "check EXIF rotation and line-box coordinate space"
+                f"{label} image dimensions do not match after EXIF orientation; "
+                "line-coordinate comparisons would be invalid"
             )
-        dimensions_status = "verified_match"
+
+    dimensions_status = (
+        "verified_match"
+        if reference_dimensions != (None, None)
+        and prediction_dimensions != (None, None)
+        and reference_dimensions == prediction_dimensions
+        and (expected_dimensions == (None, None) or expected_dimensions == reference_dimensions)
+        else "not_available"
+    )
 
     if reference_sha and prediction_sha:
         if reference_sha != prediction_sha:
@@ -730,7 +753,7 @@ def _check_source_identity(
             )
         status = "verified_match"
         hash_evidence = "computed_image_digest_matches_run"
-    elif expected_sha and prediction_sha and not reference_sha:
+    elif expected_sha and prediction_sha:
         if expected_sha != prediction_sha:
             raise ValueError(
                 "pasted expected SHA-256 does not match the source image in lab results.json; "
@@ -741,26 +764,18 @@ def _check_source_identity(
     elif reference_sha or prediction_sha:
         status = "partial_identity"
         hash_evidence = "only_one_computed_image_digest_available"
-    elif expected_sha or prediction_sha:
+    elif expected_sha:
         status = "partial_identity"
-        hash_evidence = "only_pasted_or_run_hash_available"
+        hash_evidence = "only_pasted_expected_hash_available"
     else:
         status = "not_available"
         hash_evidence = "no_image_hash_available"
 
-    reference_width = reference_image.get("width")
-    reference_height = reference_image.get("height")
-    prediction_width = sample.get("width")
-    prediction_height = sample.get("height")
-    dimensions_verified = all(
-        isinstance(value, int) and not isinstance(value, bool) and value > 0
-        for value in (reference_width, reference_height, prediction_width, prediction_height)
-    )
-    if dimensions_verified and (reference_width, reference_height) != (prediction_width, prediction_height):
-        raise ValueError(
-            "reference image dimensions do not match the EXIF-oriented source dimensions in lab results.json; "
-            "line-coordinate comparisons would be invalid"
-        )
+    def dimensions_json(value: tuple[int | None, int | None]) -> dict[str, int] | None:
+        width, height = value
+        if width is None or height is None:
+            return None
+        return {"width": width, "height": height}
 
     return {
         "status": status,
@@ -769,22 +784,15 @@ def _check_source_identity(
         "prediction_sha256": prediction_sha,
         "dimensions": {
             "status": dimensions_status,
-            "reference": {"width": reference_width, "height": reference_height},
-            "prediction": {"width": prediction_width, "height": prediction_height},
+            "reference": dimensions_json(reference_dimensions),
+            "expected_from_lab": dimensions_json(expected_dimensions),
+            "prediction": dimensions_json(prediction_dimensions),
             "coordinate_space": "exif_transposed_image_pixels",
         },
         "hash_evidence": hash_evidence,
         "same_source_verified": status == "verified_match",
-        "dimensions_status": "verified_match" if dimensions_verified else "not_available",
-        "reference_dimensions": (
-            {"width": reference_width, "height": reference_height}
-            if isinstance(reference_width, int) and isinstance(reference_height, int) else None
-        ),
-        "prediction_dimensions": (
-            {"width": prediction_width, "height": prediction_height}
-            if isinstance(prediction_width, int) and isinstance(prediction_height, int) else None
-        ),
     }
+
 
 
 def _render_html_report(result: dict[str, Any]) -> str:
