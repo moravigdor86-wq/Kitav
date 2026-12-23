@@ -261,6 +261,36 @@ class EvaluationMetricsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dimensions do not match"):
             _check_source_identity(reference, rotated_dimensions)
 
+    def test_reference_dimensions_must_match_dimensions_loaded_from_run_json(self):
+        reference = {
+            "image": {
+                "sha256": "f" * 64,
+                "width": 1000,
+                "height": 1400,
+                "expected_dimensions_from_lab": {"width": 1000, "height": 1400},
+            },
+        }
+        prediction = {
+            "sample": {"sha256": "f" * 64, "width": 1000, "height": 1400},
+        }
+        result = _check_source_identity(reference, prediction)
+        self.assertEqual(result["dimensions"]["status"], "verified_match")
+        self.assertEqual(
+            result["dimensions"]["expected_from_lab"],
+            {"width": 1000, "height": 1400},
+        )
+
+        altered_reference = {
+            "image": {
+                "sha256": "f" * 64,
+                "width": 1000,
+                "height": 1400,
+                "expected_dimensions_from_lab": {"width": 1400, "height": 1000},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "reference annotation and expected KITAV image dimensions"):
+            _check_source_identity(altered_reference, prediction)
+
     def test_invalid_reference_dimensions_are_rejected(self):
         reference = {"image": {"sha256": "e" * 64, "width": True, "height": 1600}}
         matching_run = {"sample": {"sha256": "e" * 64, "width": 1200, "height": 1600}}
