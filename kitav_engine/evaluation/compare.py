@@ -425,6 +425,7 @@ def _engine_configuration_metadata(
         },
         "tesseract": {
             "version": tess.get("version"),
+            "hebrew_model_sha256": tess.get("hebrew_model_sha256"),
         },
         "r4d": {
             "kraken_version": r4d.get("kraken_version"),
