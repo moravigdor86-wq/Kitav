@@ -8,7 +8,7 @@
 
 הרצת בדיקות מקומית
 ------------------
-דרישות: Python 3.13 64-bit.
+דרישות: Python 3.13 או 3.14 בגרסת 64-bit.
 
 1. python -m venv .venv
 2. Windows: .venv\\Scripts\\activate
