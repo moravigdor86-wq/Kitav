@@ -261,6 +261,71 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertIn("סדר קריאה", page)
         self.assertIn("66.67%", page)
 
+    def test_reading_order_ranking_excludes_eligible_pages_without_pairs(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=1, line_fp=0, line_fn=9,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+        ]
+        reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "concordant_pairs": 6, "discordant_pairs": 0,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 6,
+        }
+        reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "concordant_pairs": 0, "discordant_pairs": 0,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 0,
+        }
+
+        result = aggregate_reports(reports, ["complete_order", "missing_order"])
+        order = result["line_detection_engines"]["kitav_local"]["reading_order"]
+
+        self.assertEqual(order["pages_eligible_for_order"], 2)
+        self.assertEqual(order["pages_with_order_pairs"], 1)
+        self.assertEqual(order["pages_without_order_pairs"], 1)
+        self.assertNotIn("kitav_local", result["rankings"]["reading_order_by_highest_accuracy"])
+
+    def test_single_line_documents_do_not_block_order_ranking(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=10,
+                tesseract_edits=0, tesseract_units=10,
+                line_tp=1, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=10,
+            ),
+        ]
+        reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "concordant_pairs": 4, "discordant_pairs": 1,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 5,
+        }
+        reports[1]["multi_engine_benchmark"]["reference"]["line_count"] = 1
+        reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "concordant_pairs": 0, "discordant_pairs": 0,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 0,
+        }
+
+        result = aggregate_reports(reports, ["multi_line_page", "single_line_page"])
+        order = result["line_detection_engines"]["kitav_local"]["reading_order"]
+
+        self.assertEqual(order["pages_eligible_for_order"], 1)
+        self.assertEqual(order["pages_with_order_pairs"], 1)
+        self.assertEqual(order["pages_without_order_pairs"], 0)
+        self.assertEqual(result["rankings"]["reading_order_by_highest_accuracy"], ["kitav_local"])
+
     def test_all_partial_segmentation_pages_have_no_aggregate_f1(self):
         reports = [
             _report(
