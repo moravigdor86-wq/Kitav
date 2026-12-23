@@ -215,7 +215,7 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
         and _has_complete_line_geometry(kraken_reads, kraken73.get("line_count_supplied"))
     )
     if isinstance(kraken_reads, list):
-        kraken_text = "\\n".join(
+        kraken_text = "\n".join(
             row.get("text", "") if isinstance(row, dict) and row.get("status") == "success" else ""
             for row in kraken_reads
         )

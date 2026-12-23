@@ -1342,5 +1342,50 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertIn("f1", result["line_detection"])
 
 
+    def test_kraken73_is_compared_as_separate_reader_on_same_kitav_crops(self):
+        reference = {
+            "human_verified": True,
+            "text": "שלום עולם",
+            "lines": [
+                {"bbox": [0, 0, 120, 24], "reading_order": 0, "text": "שלום"},
+                {"bbox": [0, 30, 120, 54], "reading_order": 1, "text": "עולם"},
+            ],
+        }
+        engines = {
+            "kitav_hybrid_segmentation": {
+                "status": "success",
+                "predictions": [
+                    {"bbox": [0, 0, 120, 24]},
+                    {"bbox": [0, 30, 120, 54]},
+                ],
+            },
+            "kraken73": {
+                "status": "success",
+                "kraken_version": "7.3",
+                "model": "PP-OCRv6 medium",
+                "model_md5": "e" * 32,
+                "model_sha256": "f" * 64,
+                "line_count_supplied": 2,
+                "line_evaluation_complete": True,
+                "text_from_line_crops": "שלום\\nעולם",
+                "line_reads": [
+                    {"index": 1, "bbox": [0, 0, 120, 24], "text": "שלום", "status": "success"},
+                    {"index": 2, "bbox": [0, 30, 120, 54], "text": "עולם", "status": "success"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        self.assertIn("kraken73_line_crops", result["ocr_engines"])
+        self.assertEqual(result["ocr_engines"]["kraken73_line_crops"]["cer"]["rate"], 0.0)
+        self.assertIn("kraken73_line_crops", result["ocr_line_engines"])
+        self.assertEqual(result["ocr_line_engines"]["kraken73_line_crops"]["text"]["cer"]["rate"], 0.0)
+        self.assertTrue(result["ocr_line_engines"]["kraken73_line_crops"]["coverage_complete"])
+        metadata = result["ocr_engines"]["kraken73_line_crops"]["engine_metadata"]["reader"]
+        self.assertEqual(metadata["kraken_version"], "7.3")
+        self.assertEqual(metadata["model"], "PP-OCRv6 medium")
+
+
 if __name__ == "__main__":
     unittest.main()
