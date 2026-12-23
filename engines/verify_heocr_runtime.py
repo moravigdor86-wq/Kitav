@@ -10,11 +10,14 @@ import hashlib
 import importlib.metadata
 import inspect
 import json
+import math
 import platform
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+
+from PIL import Image, ImageDraw
 
 EXPECTED_VERSION = "0.4.23"
 EXPECTED_HANDWRITING_READER_SHA256 = (
@@ -59,6 +62,8 @@ def verify_runtime() -> dict[str, Any]:
     import numpy
     import onnxruntime
     from heocr import models
+    from heocr.ocr.handwriting_lines import ALPHABET_SHA256, PRIORS_SHA256
+    from heocr.ocr.handwriting_reader import HandwritingLineReader
 
     if not callable(getattr(heocr, "extract", None)):
         raise RuntimeError("heocr.extract is not callable")
@@ -82,6 +87,33 @@ def verify_runtime() -> dict[str, Any]:
         raise RuntimeError("Bundled handwriting-reader file SHA-256 does not match the pinned release")
     if reader_path.stat().st_size != EXPECTED_HANDWRITING_READER_SIZE:
         raise RuntimeError("Bundled handwriting-reader file size does not match the pinned release")
+
+    # Exercise the actual bundled ONNX handwriting reader on invented pixels.
+    # This catches missing/incompatible ONNX Runtime, weights, alphabet or
+    # decoder resources without requiring Tesseract, a network request, or a
+    # user's document. It is a runtime smoke test, not an accuracy benchmark.
+    data_dir = models.bundled_dir()
+    line_reader = HandwritingLineReader(
+        reader_path,
+        data_dir / "heocr_lines_handwriting.alphabet.json",
+        data_dir / "heocr_lines_handwriting.priors.json.gz",
+        model_sha256=EXPECTED_HANDWRITING_READER_SHA256,
+        alphabet_sha256=ALPHABET_SHA256,
+        priors_sha256=PRIORS_SHA256,
+    )
+    line_reader.scales = (1.0,)  # one deterministic CPU pass is enough for compatibility testing
+    synthetic_line = Image.new("RGB", (640, 104), "white")
+    draw = ImageDraw.Draw(synthetic_line)
+    for index, x in enumerate(range(24, 600, 64)):
+        y = 24 + (index % 3) * 4
+        draw.arc((x, y, x + 42, y + 50), 195, 345, fill=(30, 30, 30), width=3)
+        draw.line((x + 22, y + 20, x + 57, y + 8), fill=(30, 30, 30), width=3)
+    synthetic_text, synthetic_confidence = line_reader.read(synthetic_line)
+    if not isinstance(synthetic_text, str):
+        raise RuntimeError("Bundled handwriting reader did not return text")
+    if (not math.isfinite(float(synthetic_confidence))
+            or not 0.0 <= float(synthetic_confidence) <= 1.0):
+        raise RuntimeError("Bundled handwriting reader returned an invalid confidence value")
 
     page_model = models.HANDWRITING_SEGMENTER_ONNX
     page_model_metadata = {
@@ -137,6 +169,7 @@ def verify_runtime() -> dict[str, Any]:
                 "size_bytes": reader_path.stat().st_size,
                 "version": "v1.2",
                 "bundled": True,
+                "synthetic_line_inference": "passed",
             },
             "page_segmenter_onnx": {
                 "status": "registry_verified_not_downloaded_by_this_test",
