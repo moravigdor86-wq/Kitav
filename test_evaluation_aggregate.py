@@ -255,7 +255,7 @@ class AggregateEvaluationTests(unittest.TestCase):
 
         page = render_aggregate_html(result)
         self.assertIn("חלקיים: 1", page)
-        self.assertIn("0.00%", page)
+        self.assertIn("100.00%", page)
 
     def test_engine_versions_are_separated_in_multi_page_aggregates(self):
         reports = [
