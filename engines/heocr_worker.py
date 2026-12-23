@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Run the official HeOCR 0.4.22 pipeline on a page and on each Kitav line crop.
+"""Run the official HeOCR 0.4.23 pipeline on a page and on each Kitav line crop.
 
 The page route is HeOCR's own automatic document route. Each crop is supplied as
 an individual one-line image so HeOCR can select its bundled handwriting line
