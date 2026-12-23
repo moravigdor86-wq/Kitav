@@ -644,6 +644,7 @@ def _benchmark_all_engines(
     automatic = engines.get("automatic_selection")
     automatic = automatic if isinstance(automatic, dict) else {}
     selected_engine = automatic.get("selected_engine")
+    reference_human_verified = reference.get("human_verified") is True
     selected_line_key = {
         "hybrid_multiview": "kitav_hybrid",
         "hybrid_multiview_low_confidence": "kitav_hybrid",
@@ -653,7 +654,7 @@ def _benchmark_all_engines(
     ocr_ranking = sorted(
         (
             key for key, value in ocr_results.items()
-            if value["cer"]["defined"] and value.get("coverage_complete") is True
+            if reference_human_verified and value["cer"]["defined"] and value.get("coverage_complete") is True
         ),
         key=lambda key: (ocr_results[key]["cer"]["rate"], ocr_results[key]["wer"]["rate"]
                          if ocr_results[key]["wer"]["defined"] else float("inf")),
@@ -661,7 +662,7 @@ def _benchmark_all_engines(
     line_ranking = sorted(
         (
             key for key, value in line_results.items()
-            if isinstance(value, dict) and "f1" in value
+            if reference_human_verified and isinstance(value, dict) and "f1" in value
             and value.get("coverage_complete") is True
         ),
         key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
@@ -669,7 +670,7 @@ def _benchmark_all_engines(
     line_ocr_ranking = sorted(
         (
             key for key, value in ocr_line_results.items()
-            if value.get("coverage_complete") is True
+            if reference_human_verified and value.get("coverage_complete") is True
             and value.get("text", {}).get("cer", {}).get("defined")
         ),
         key=lambda key: (
@@ -681,7 +682,7 @@ def _benchmark_all_engines(
     reading_order_ranking = sorted(
         (
             key for key, value in line_results.items()
-            if value.get("coverage_complete") is True
+            if reference_human_verified and value.get("coverage_complete") is True
             and value.get("reading_order", {}).get("accuracy") is not None
             and value.get("reading_order", {}).get("matched_lines") == len(reference_lines)
         ),
