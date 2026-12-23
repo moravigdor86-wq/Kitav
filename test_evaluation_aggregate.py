@@ -64,6 +64,7 @@ def _report(
                         "iou_threshold": 0.5,
                         "reference_lines": 10,
                         "predicted_lines": line_tp + line_fp,
+                        "coverage_complete": True,
                         "true_positive": line_tp,
                         "false_positive": line_fp,
                         "false_negative": line_fn,
@@ -155,6 +156,24 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(capped["pages_partial_or_unknown"], 1)
         self.assertEqual(capped["pages_full_coverage"], 1)
         self.assertNotIn("tesseract_capped", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
+    def test_legacy_line_report_without_coverage_flag_is_not_assumed_complete(self):
+        report = _report(
+            human_verified=True, chars=100,
+            tesseract_edits=0, tesseract_units=100,
+            line_tp=10, line_fp=0, line_fn=0,
+            heocr_line_edits=0, heocr_line_units=100,
+        )
+        del report["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["coverage_complete"]
+
+        result = aggregate_reports([report], ["legacy_report"])
+        item = result["line_detection_engines"]["kitav_local"]
+
+        self.assertEqual(item["pages_present"], 1)
+        self.assertEqual(item["pages_full_coverage"], 0)
+        self.assertEqual(item["pages_partial"], 1)
+        self.assertIsNone(item["f1"])
+        self.assertNotIn("kitav_local", result["rankings"]["line_detection_by_highest_f1"])
 
     def test_human_verified_page_without_computed_source_identity_is_excluded(self):
         report = _report(
