@@ -343,7 +343,8 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
     sections = [
         f'<section><h2>סיכום</h2><p>מסמכים: <b>{result.get("document_count", 0)}</b> · '
         f'עמודים עם תמלול שסומן כמאומת: <b>{result.get("reference", {}).get("human_verified_pages", 0)}</b> · '
-        f'עמודים שלא נכללו כי לא סומנו כמאומתים: <b>{result.get("reference", {}).get("pages_not_marked_human_verified_excluded", 0)}</b></p></section>',
+        f'עמודים שלא נכללו כי לא סומנו כמאומתים: <b>{result.get("reference", {}).get("pages_not_marked_human_verified_excluded", 0)}</b> · '
+        f'עמודים מאומתים ללא SHA מקור מאומת: <b>{result.get("reference", {}).get("human_verified_pages_excluded_unverified_source", 0)}</b></p></section>',
         table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], ocr_rows),
         table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN", "עמודים שנבדקו"], line_rows),
         table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], line_ocr_rows),
