@@ -717,6 +717,35 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(item["cer"]["rate"], 0.0)
         self.assertTrue(item["coverage_complete"])
 
+    def test_html_report_lists_extra_ocr_line_detections(self):
+        reference = {
+            "human_verified": True,
+            "text": "שלום",
+            "lines": [{"bbox": [0, 0, 100, 20], "text": "שלום"}],
+        }
+        engines = {
+            "heocr": {
+                "line_evaluation_complete": True,
+                "line_count_detected": 2,
+                "line_count_supplied": 2,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "שלום"},
+                    {"status": "success", "bbox": [200, 0, 300, 20], "text": "עוד"},
+                ],
+                "text_from_line_crops": "שלום\nעוד",
+            },
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        result = {"multi_engine_benchmark": benchmark}
+        line_text = benchmark["ocr_line_engines"]["heocr_line_crops"]["text"]
+
+        self.assertEqual(line_text["unmatched_prediction_indices"], [1])
+        page = _render_html_report(result)
+        self.assertIn("זיהוי עודף", page)
+        self.assertIn("<td>—</td><td>זיהוי עודף</td>", page)
+
     def test_multi_engine_report_contains_metrics_but_not_transcripts(self):
         reference = {"text": "תמלול אמת", "lines": []}
         engines = {
