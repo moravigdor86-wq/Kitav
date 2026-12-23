@@ -114,8 +114,15 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
 
     candidates: dict[str, dict[str, str]] = {}
 
-    def add(key: str, source: str, value: Any, *, coverage_complete: bool = True) -> None:
-        if isinstance(value, str) and value.strip():
+    def add(
+        key: str,
+        source: str,
+        value: Any,
+        *,
+        coverage_complete: bool = True,
+        include_empty: bool = False,
+    ) -> None:
+        if isinstance(value, str) and (value.strip() or include_empty):
             candidates[key] = {
                 "source": source,
                 "text": value,
@@ -129,10 +136,17 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
             and _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
             and not heocr.get("line_segmentation_error")
         ),
+        include_empty=(
+            heocr.get("line_evaluation_complete") is True
+            and int(heocr.get("line_count_supplied") or 0) > 0
+        ),
     )
     whole_page = heocr.get("whole_page")
     if isinstance(whole_page, dict):
-        add("heocr_whole_page", "heocr.whole_page.text", whole_page.get("text"))
+        add(
+            "heocr_whole_page", "heocr.whole_page.text", whole_page.get("text"),
+            include_empty=isinstance(whole_page.get("text"), str),
+        )
 
     r4d_reads = heocr.get("r4d_line_reads")
     if isinstance(r4d_reads, list):
@@ -146,12 +160,23 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
             coverage_complete=_has_complete_line_geometry(
                 r4d_reads, heocr.get("r4d_line_count_supplied")
             ) and not heocr.get("r4d_line_read_error"),
+            include_empty=len(r4d_reads) > 0 and _has_complete_line_geometry(
+                r4d_reads, heocr.get("r4d_line_count_supplied")
+            ),
         )
 
     for psm in (6, 4):
         row = pages.get(f"page_psm_{psm}")
         if isinstance(row, dict):
-            add(f"tesseract_page_psm_{psm}", f"tesseract.page_results.page_psm_{psm}.text", row.get("text"))
+            add(
+                f"tesseract_page_psm_{psm}",
+                f"tesseract.page_results.page_psm_{psm}.text",
+                row.get("text"),
+                include_empty=(
+                    row.get("status") in {"success", "partial"}
+                    and isinstance(row.get("text"), str)
+                ),
+            )
     tesseract_line_rows = tesseract.get("line_reads")
     if isinstance(tesseract_line_rows, list):
         # Use the full ordered line records, not the UI preview which is truncated
@@ -162,7 +187,19 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
         )
         add(
             "tesseract_line_crops", "tesseract.line_reads", complete_line_text,
-            coverage_complete=tesseract.get("line_evaluation_complete", False) is True,
+            coverage_complete=(
+                tesseract.get("line_evaluation_complete", False) is True
+                and _has_complete_line_geometry(
+                    tesseract_line_rows, tesseract.get("line_count_detected")
+                )
+            ),
+            include_empty=(
+                tesseract.get("line_evaluation_complete", False) is True
+                and int(tesseract.get("line_count_detected") or 0) > 0
+                and _has_complete_line_geometry(
+                    tesseract_line_rows, tesseract.get("line_count_detected")
+                )
+            ),
         )
     else:
         # Older reports may only have the 6,000-character preview. Keep it visible,
@@ -257,7 +294,7 @@ def _has_complete_line_geometry(rows: Any, expected_count: Any) -> bool:
     return all(
         isinstance(row, dict)
         and (row.get("bbox") is not None or row.get("polygon") is not None)
-        and row.get("status") not in {"skipped", "not_run", "not_evaluated"}
+        and row.get("status") in {"success", "error"}
         for row in rows
     )
 
@@ -282,7 +319,10 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
         ),
         (
             "tesseract_line_crops", "tesseract.line_reads", tesseract.get("line_reads"),
-            tesseract.get("line_evaluation_complete", False) is True,
+            tesseract.get("line_evaluation_complete", False) is True
+            and _has_complete_line_geometry(
+                tesseract.get("line_reads"), tesseract.get("line_count_detected")
+            ),
         ),
     ):
         if not isinstance(rows, list):
