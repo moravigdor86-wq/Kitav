@@ -284,6 +284,7 @@ def write_html_report(report: dict[str, Any], output_path: Path) -> None:
             f"<td>{html.escape(status)}</td>"
             f"<td>{percent(item.get('cer'))}</td>"
             f"<td>{percent(item.get('wer'))}</td>"
+            f"<td>{percent(item.get('word_coverage'))}</td>"
             f"<td>{percent(item.get('confidence'))}</td>"
             "</tr>"
         )
@@ -338,8 +339,8 @@ th{{background:#f8fafc;position:sticky;top:0}}
 </div>
 <p class="muted">מדדים אלה משלימים בלבד ואינם מחליפים את המדדים הכוללים.</p></section>
 <section><h2>פירוט לפי שורה</h2>
-<div class="wrap"><table><thead><tr><th>דגימה</th><th>שורה</th><th>מצב</th><th>CER</th><th>WER</th><th>ביטחון המודל</th></tr></thead>
-<tbody>{''.join(rows) or '<tr><td colspan="6">לא נמצאו שורות להערכה</td></tr>'}</tbody></table></div>
+<div class="wrap"><table><thead><tr><th>דגימה</th><th>שורה</th><th>מצב</th><th>CER</th><th>WER</th><th>כיסוי מילים</th><th>ביטחון המודל</th></tr></thead>
+<tbody>{''.join(rows) or '<tr><td colspan="7">לא נמצאו שורות להערכה</td></tr>'}</tbody></table></div>
 </section>
 <section><h2>פרטיות וגבולות הבדיקה</h2>
 <p>הדוח אינו מכיל תמונות, תמלולי אמת, פלטי OCR, מידע על הכותבים או מזהי תורמים.</p>
