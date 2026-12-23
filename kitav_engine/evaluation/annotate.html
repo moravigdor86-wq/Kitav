@@ -37,9 +37,12 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
 <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp">
 <p class="small">יש לבחור בדיוק את אותו קובץ תמונה שהועבר להרצת KITAV. אין לסובב או לשנות את גודל התמונה לפני הסימון.</p>
 <div id="imageMeta" class="small"></div>
-<label for="sampleSha">SHA-256 מדוח KITAV (אופציונלי, אך מומלץ)</label>
-<input id="sampleSha" type="text" dir="ltr" placeholder="הדבק כאן sample.sha256 מתוך results.json">
-<p class="small">הכלי מחשב גם את טביעת הקובץ שנבחר. אם היא שונה מהטביעה בדוח, תוצג אזהרה לפני השמירה.</p>
+<label for="resultsFile">אפשר לבחור את קובץ results.json של אותה הרצה (מומלץ)</label>
+<input id="resultsFile" type="file" accept=".json,application/json">
+<div id="resultsMeta" class="small"></div>
+<label for="sampleSha">SHA-256 מדוח KITAV (אפשר למלא ידנית)</label>
+<input id="sampleSha" type="text" dir="ltr" placeholder="sample.sha256 מתוך results.json">
+<p class="small">בחירת results.json ממלאת את טביעת המקור ואת ממדי התמונה. הכלי מחשב SHA-256 מהתמונה שנבחרה כאשר הדפדפן תומך בכך; ממדים שונים יחסמו את שמירת קובץ האמת.</p>
 </section>
 
 <section class="panel">
@@ -88,6 +91,8 @@ const ctx = canvas.getContext("2d");
 let sourceImage = null;
 let sourceFile = null;
 let sourceHash = "";
+let expectedWidth = null;
+let expectedHeight = null;
 let imageLoadToken = 0;
 let zoom = 1;
 let boxes = [];
@@ -123,11 +128,34 @@ function setZoom(value) {
   applyCanvasZoom();
 }
 
+function updateSourceValidation() {
+  const expected = $("sampleSha").value.trim().toLowerCase();
+  const hashMismatch = Boolean(sourceHash && expected && sourceHash !== expected);
+  const dimensionMismatch = Boolean(
+    sourceImage && expectedWidth && expectedHeight
+    && (canvas.width !== expectedWidth || canvas.height !== expectedHeight)
+  );
+  if (hashMismatch) {
+    setStatus("אזהרה: SHA-256 של התמונה שנבחרה אינו תואם ל-results.json.");
+  } else if (dimensionMismatch) {
+    setStatus("אזהרה: ממדי התמונה שנבחרה שונים מממדי התמונה בדוח KITAV. ייתכן שינוי סיבוב EXIF או בחירת קובץ אחר.");
+  } else if (sourceImage && expectedWidth && expectedHeight) {
+    setStatus("התמונה נטענה; SHA-256 והממדים תואמים לדוח KITAV.");
+  } else if (sourceImage && expected) {
+    setStatus("התמונה נטענה; בדיקת SHA-256 זמינה, אך ממדי המקור לא נטענו.");
+  }
+  updateSaveState();
+}
 function updateSaveState() {
   const expected = $("sampleSha").value.trim().toLowerCase();
   const hashMismatch = Boolean(sourceHash && expected && sourceHash !== expected);
+  const dimensionMismatch = Boolean(
+    sourceImage && expectedWidth && expectedHeight
+    && (canvas.width !== expectedWidth || canvas.height !== expectedHeight)
+  );
   const hasTranscript = Boolean($("transcript").value.trim());
-  $("save").disabled = !sourceImage || !$("verified").checked || !hasTranscript || boxes.length === 0 || hashMismatch;
+  $("save").disabled = !sourceImage || !$("verified").checked || !hasTranscript
+    || boxes.length === 0 || hashMismatch || dimensionMismatch;
 }
 function drawBox(box, number, temporary) {
   const width = box.x1 - box.x0;
@@ -279,14 +307,9 @@ $("imageFile").addEventListener("change", async (event) => {
     applyCanvasZoom();
     boxes = [];
     renderLineList();
-    const expected = $("sampleSha").value.trim().toLowerCase();
-    const hashNote = sourceHash ? "SHA-256: " + sourceHash : "לא ניתן לחשב SHA-256 בדפדפן זה; אפשר להדביק את הטביעה מדוח KITAV.";
+    const hashNote = sourceHash ? "SHA-256: " + sourceHash : "לא ניתן לחשב SHA-256 בדפדפן זה.";
     $("imageMeta").textContent = file.name + " · " + canvas.width + "×" + canvas.height + " · " + hashNote;
-    if (expected && sourceHash && expected !== sourceHash) {
-      setStatus("אזהרה: טביעת הקובץ אינה תואמת לדוח KITAV. בדוק שנבחר אותו מסמך בדיוק.");
-    } else {
-      setStatus("התמונה נטענה מקומית. סמן את כל השורות לפי הסדר.");
-    }
+    updateSourceValidation();
     URL.revokeObjectURL(url);
     redraw();
   };
@@ -304,6 +327,34 @@ $("imageFile").addEventListener("change", async (event) => {
     setStatus("לא ניתן לפתוח את התמונה בדפדפן הזה. נסה PNG או JPEG.");
   };
   image.src = url;
+});
+$("resultsFile").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    const sample = payload && typeof payload.sample === "object" ? payload.sample : null;
+    if (!sample || typeof sample.sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(sample.sha256)) {
+      throw new Error("לא נמצאה טביעת SHA-256 תקינה במאפיין sample.sha256.");
+    }
+    const width = Number(sample.width);
+    const height = Number(sample.height);
+    if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+      throw new Error("לא נמצאו ממדי תמונה תקינים במאפייני sample.width ו-sample.height.");
+    }
+    expectedWidth = width;
+    expectedHeight = height;
+    $("sampleSha").value = sample.sha256.toLowerCase();
+    $("resultsMeta").textContent = file.name + " · " + width + "×" + height + " · SHA-256 נטען";
+    updateSourceValidation();
+  } catch (error) {
+    expectedWidth = null;
+    expectedHeight = null;
+    $("sampleSha").value = "";
+    $("resultsMeta").textContent = "";
+    updateSaveState();
+    setStatus("לא ניתן לטעון את דוח KITAV: " + error.message);
+  }
 });
 $("sampleSha").addEventListener("input", () => {
   const expected = $("sampleSha").value.trim().toLowerCase();
@@ -354,8 +405,16 @@ $("transcript").addEventListener("input", updateSaveState);
 $("save").addEventListener("click", () => {
   if (!sourceImage || !$("verified").checked) return;
   const expected = $("sampleSha").value.trim().toLowerCase();
+  const dimensionsMismatch = Boolean(
+    expectedWidth && expectedHeight
+    && (canvas.width !== expectedWidth || canvas.height !== expectedHeight)
+  );
   if (expected && sourceHash && expected !== sourceHash) {
     setStatus("לא ניתן לשמור: טביעת התמונה אינה תואמת לדוח KITAV.");
+    return;
+  }
+  if (dimensionsMismatch) {
+    setStatus("לא ניתן לשמור: ממדי התמונה אינם תואמים ל-results.json.");
     return;
   }
   const transcript = $("transcript").value;
@@ -370,6 +429,11 @@ $("save").addEventListener("click", () => {
       filename: sourceFile ? sourceFile.name : null,
       sha256: sourceHash || null,
       expected_sha256_from_lab: expected || null,
+      expected_dimensions_from_lab: (
+        expectedWidth && expectedHeight
+          ? {width: expectedWidth, height: expectedHeight}
+          : null
+      ),
       width: canvas.width,
       height: canvas.height
     },
@@ -411,7 +475,9 @@ $("reset").addEventListener("click", () => {
   imageLoadToken += 1;
   sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; dragStart = null; liveBox = null;
   zoom = 1; $("zoomRange").value = "1"; $("zoomValue").textContent = "100%";
-  $("imageFile").value = ""; $("sampleSha").value = ""; $("transcript").value = ""; $("verified").checked = false;
+  $("imageFile").value = ""; $("resultsFile").value = ""; $("sampleSha").value = "";
+  expectedWidth = null; expectedHeight = null;
+  $("resultsMeta").textContent = ""; $("transcript").value = ""; $("verified").checked = false;
   $("imageMeta").textContent = ""; canvas.hidden = true; $("empty").hidden = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   $("lineCount").textContent = "0 שורות";
