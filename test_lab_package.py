@@ -57,3 +57,12 @@ def test_windows_lab_installer_accepts_python_314_first():
     assert "foreach ($v in @('3.14','3.13','3.12','3.11'))" in installer
     assert "$v[0] -in @('3.14','3.13','3.12','3.11')" in installer
     assert "בגרסה 3.11–3.14" in installer
+
+
+def test_windows_full_run_launcher_supports_drag_drop_and_opens_latest_report():
+    launcher = (ROOT / "הרץ_בדיקה_מלאה.bat").read_text(encoding="utf-8-sig")
+    assert 'set "IMAGE_PATH=%~1"' in launcher
+    assert "lab.py run --image" in launcher
+    assert 'results\\latest.txt' in launcher
+    assert 'start "" "%~dp0%REPORT_PATH%"' in launcher
+    assert 'exit /b %RUN_EXIT%' in launcher
