@@ -56,18 +56,21 @@ class EvaluationMetricsTests(unittest.TestCase):
                 "line_text_preview": "ברוך",
             },
             "kitav_local_segmentation": {
+                "status": "success",
                 "predictions": [
                     {"bbox": [0, 0, 100, 20]},
                     {"bbox": [0, 30, 100, 50]},
                 ],
             },
             "kitav_hybrid_segmentation": {
+                "status": "success",
                 "predictions": [
                     {"bbox": [1, 0, 99, 20]},
                     {"bbox": [0, 31, 100, 49]},
                 ],
             },
             "r4d": {
+                "status": "success",
                 "geometry": {
                     "lines": [
                         {"polygon": [[0, 0], [100, 0], [100, 20], [0, 20]]},
@@ -1169,6 +1172,32 @@ class EvaluationMetricsTests(unittest.TestCase):
 
         ocr_section = page.split("השוואת זיהוי טקסט", 1)[1].split("</section>", 1)[0]
         self.assertIn("<td>66.67%</td><td>100.00%</td>", ocr_section)
+
+    def test_missing_segmentation_status_is_not_assumed_to_be_successful(self):
+        reference = {
+            "human_verified": True,
+            "text": "ראשון שני",
+            "lines": [
+                {"bbox": [0, 0, 100, 20]},
+                {"bbox": [0, 30, 100, 50]},
+            ],
+        }
+        engines = {
+            "kitav_local_segmentation": {
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20]},
+                    {"bbox": [0, 30, 100, 50]},
+                ],
+            },
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        item = benchmark["line_detection_engines"]["kitav_local"]
+        self.assertEqual(item["f1"], 1.0)
+        self.assertFalse(item["coverage_complete"])
+        self.assertNotIn("kitav_local", benchmark["rankings"]["line_detection_by_highest_f1"])
 
     def test_success_status_does_not_hide_missing_segmentation_geometry(self):
         reference = {
