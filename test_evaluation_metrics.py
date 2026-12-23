@@ -750,6 +750,22 @@ class EvaluationMetricsTests(unittest.TestCase):
             self.assertEqual(response["html_report"], str(html_path.resolve()))
             self.assertEqual(response["report"], str(json_path.resolve()))
 
+    def test_html_report_displays_verified_oriented_source_dimensions(self):
+        result = {
+            "source_identity": {
+                "status": "verified_match",
+                "dimensions": {
+                    "status": "verified_match",
+                    "reference": {"width": 1200, "height": 1600},
+                    "prediction": {"width": 1200, "height": 1600},
+                    "coordinate_space": "exif_transposed_image_pixels",
+                },
+            },
+        }
+        page = _render_html_report(result)
+        self.assertIn("ממדי התמונה תואמים", page)
+        self.assertIn("1200×1600", page)
+
     def test_html_report_shows_engine_fingerprints_and_partial_line_status(self):
         reference = {
             "text": "ברוך\nהבא",
