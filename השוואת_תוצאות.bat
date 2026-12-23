@@ -11,8 +11,14 @@ if not exist ".venv-lab\Scripts\python.exe" (
 
 set "REFERENCE=%~1"
 set "PREDICTION=%~2"
-if "%REFERENCE%"=="" set /p REFERENCE=Enter the private human-reference JSON path: 
-if "%PREDICTION%"=="" set /p PREDICTION=Enter the KITAV results.json path: 
+if "%REFERENCE%"=="" (
+  echo Enter the path without surrounding quotation marks.
+  set /p REFERENCE=Private human-reference JSON path: 
+)
+if "%PREDICTION%"=="" (
+  echo Enter the path without surrounding quotation marks.
+  set /p PREDICTION=KITAV results.json path: 
+)
 
 if not exist "%REFERENCE%" (
   echo Reference file was not found: "%REFERENCE%"
