@@ -94,6 +94,38 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(result["automatic_selection"]["selected_line_detection_result"], "kitav_hybrid")
         self.assertTrue(result["reference"]["human_verified"])
 
+    def test_benchmark_reports_reading_order_separately_from_geometry(self):
+        reference = {
+            "text": "ראשון\nשני",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "reading_order": 0},
+                {"bbox": [0, 30, 100, 50], "reading_order": 1},
+            ],
+        }
+        engines = {
+            "kitav_hybrid_segmentation": {
+                "status": "success",
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20], "reading_order": 1},
+                    {"bbox": [0, 30, 100, 50], "reading_order": 0},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        item = result["line_detection_engines"]["kitav_hybrid"]
+
+        self.assertEqual(item["f1"], 1.0)
+        self.assertEqual(item["reading_order"]["accuracy"], 0.0)
+        self.assertEqual(
+            result["rankings"]["reading_order_by_highest_accuracy"],
+            ["kitav_hybrid"],
+        )
+        page = _render_html_report({"multi_engine_benchmark": result})
+        self.assertIn("סדר קריאה", page)
+        self.assertIn("0.00%", page)
+
     def test_partial_segmentation_is_visible_but_excluded_from_ranking(self):
         reference = {
             "text": "ראשון\nשני",
