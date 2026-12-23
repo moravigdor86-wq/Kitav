@@ -895,7 +895,10 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 continue
             order = item.get("reading_order") if isinstance(item.get("reading_order"), dict) else {}
             order_cell = (
-                f"<td>{float(order['accuracy']) * 100:.2f}%</td>"
+                f"<td>{float(order['accuracy']) * 100:.2f}%"
+                f"<br><small>{order.get('concordant_pairs', 0)} נכון · "
+                f"{order.get('discordant_pairs', 0)} שגוי · "
+                f"{order.get('predicted_ties', 0)} תיקו</small></td>"
                 if order.get("accuracy") is not None
                 else '<td class="muted">לא זמין</td>'
             )
