@@ -365,6 +365,16 @@ def _evaluate_line_text(
     matched_by_reference = {
         pair["reference_index"]: pair for pair in matches
     }
+    matched_prediction_indices = {
+        int(pair["prediction_index"])
+        for pair in matches
+        if isinstance(pair.get("prediction_index"), int)
+        and 0 <= int(pair["prediction_index"]) < len(prediction_lines)
+    }
+    unmatched_prediction_indices = [
+        index for index in range(len(prediction_lines))
+        if index not in matched_prediction_indices
+    ]
     total_cer_edits = total_cer_units = 0
     total_wer_edits = total_wer_units = 0
     per_line = []
@@ -435,7 +445,8 @@ def _evaluate_line_text(
         "matched_reference_lines": sum(item["matched"] for item in per_line),
         "unmatched_reference_lines": sum(not item["matched"] for item in per_line if item.get("status") != "not_evaluated"),
         "not_evaluated_reference_lines": not_evaluated_lines,
-        "unmatched_prediction_lines": len(prediction_lines) - len(matches),
+        "unmatched_prediction_lines": len(unmatched_prediction_indices),
+        "unmatched_prediction_indices": unmatched_prediction_indices,
         "per_line": per_line,
     }
 
@@ -1016,6 +1027,14 @@ def _render_html_report(result: dict[str, Any]) -> str:
                     f"<td>{int(line.get('reference_index', 0)) + 1}</td>"
                     f"<td>{esc(status_label)}</td>"
                     f"{iou_cell}<td>{rate(cer)}</td><td>{rate(wer)}</td></tr>"
+                )
+        for engine_key, item in (benchmark.get("ocr_line_engines") or {}).items():
+            metrics = item.get("text") if isinstance(item, dict) else {}
+            metrics = metrics if isinstance(metrics, dict) else {}
+            for prediction_index in metrics.get("unmatched_prediction_indices", []):
+                per_line_rows.append(
+                    f"<tr><td>{esc(engine_key)}</td><td>—</td>"
+                    f"<td>זיהוי עודף</td><td>—</td><td>לא זמין</td><td>לא זמין</td></tr>"
                 )
         if per_line_rows:
             truncated_note = (
