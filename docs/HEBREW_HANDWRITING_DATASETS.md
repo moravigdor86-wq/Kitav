@@ -123,10 +123,10 @@ human-verified test set.
 - Store dataset name, licence/access revision, config/split, model name and
   SHA-256, normalisation rules, and execution settings beside every report.
 - Report micro and per-line median CER/WER plus multiset reference-word
-  coverage. Always report blank outputs and read failures; all-samples CER/WER
-  penalize them, while nonblank-only metrics are supplementary and never
-  replace the all-samples metric. Higher word coverage is better; lower CER/WER
-  is better.
+  coverage. For benchmark-style comparison, report the nonblank/non-error
+  median and micro scores and count blank/error outputs separately. Also report
+  an all-samples CER/WER that penalizes every blank or failed read. Higher word
+  coverage is better; lower CER/WER is better.
 - Keep line-recognition metrics separate from line-detection F1 and reading
   order. A recognizer tested on supplied gold crops has not been tested on
   automatic segmentation.

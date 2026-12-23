@@ -43,6 +43,8 @@ def test_hebrew_benchmark_runner_documents_access_and_keeps_reports_transcript_f
     documentation = (ROOT / "docs" / "HEBREW_HANDWRITING_DATASETS.md").read_text(encoding="utf-8")
     assert "ivrit-ai/hebrew-handwriting-ocr-benchmark" in runner
     assert "metrics_including_blank_and_failed_reads" in runner
+    assert "metrics_excluding_blank_and_failed_reads" in runner
+    assert "word_coverage" in runner
     assert "No page images, reference text, OCR text" in runner
     assert "Do not train or tune on this held-out test set." in documentation
     assert "per scan" in documentation or "per-scan" in documentation
