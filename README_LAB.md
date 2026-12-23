@@ -80,7 +80,7 @@ hf auth login
 .venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --config lines --split test
 ```
 
-Use `--max-samples 10 --fast` for a short smoke run. The full run uses all model width scales. The report stores metrics and sample indices only, not images or transcripts. The `lines` config measures recognition on gold line crops; it does not measure line segmentation. The `pages` config also uses gold page boxes to crop the lines and still does not measure automatic segmentation. Full-page segmentation must be evaluated separately with the local reference annotator and KITAV comparison workflow.
+Use `--max-samples 10 --fast` for a short smoke run. The full run uses all model width scales. The report stores metrics and sample indices only, not images or transcripts. It includes median and micro CER/WER plus multiset reference-word coverage, with blank/error counts shown separately. The all-samples CER/WER penalize blank and failed outputs; nonblank-only metrics are supplementary and do not replace them. Higher word coverage is better; lower CER/WER is better. The `lines` config measures recognition on gold line crops; it does not measure line segmentation. The `pages` config also uses gold page boxes to crop the lines and still does not measure automatic segmentation. Full-page segmentation must be evaluated separately with the local reference annotator and KITAV comparison workflow.
 
 ## Evaluation integrity
 
