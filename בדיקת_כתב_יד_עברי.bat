@@ -24,10 +24,14 @@ echo.
 "%PY%" -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark %BENCHMARK_ARGS%
 set "RUN_EXIT=%ERRORLEVEL%"
 
-if exist "results\hebrew_handwriting_benchmark\report.html" (
-  start "" "results\hebrew_handwriting_benchmark\report.html"
+if "%RUN_EXIT%"=="0" (
+  if exist "results\hebrew_handwriting_benchmark\report.html" (
+    start "" "results\hebrew_handwriting_benchmark\report.html"
+  ) else (
+    echo No HTML report was created. Check the error message above.
+  )
 ) else (
-  echo No HTML report was created. Check the error message above.
+  echo Benchmark run failed with exit code %RUN_EXIT%. A previous report, if any, was not opened.
 )
 
 pause

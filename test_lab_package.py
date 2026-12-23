@@ -55,6 +55,8 @@ def test_windows_hebrew_benchmark_launcher_uses_local_heocr_and_opens_html():
     assert ".venv-heocr\\Scripts\\python.exe" in launcher
     assert "kitav_engine.evaluation.run_hebrew_handwriting_benchmark" in launcher
     assert "results\\hebrew_handwriting_benchmark\\report.html" in launcher
+    assert 'if "%RUN_EXIT%"=="0"' in launcher
+    assert "A previous report, if any, was not opened." in launcher
     assert "start" in launcher
 
 
