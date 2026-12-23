@@ -563,10 +563,7 @@ def _check_source_identity(
             )
         status = "verified_match"
         hash_evidence = "computed_image_digest_matches_run"
-    elif reference_sha or prediction_sha:
-        status = "partial_identity"
-        hash_evidence = "only_one_computed_image_digest_available"
-    elif expected_sha and prediction_sha:
+    elif expected_sha and prediction_sha and not reference_sha:
         if expected_sha != prediction_sha:
             raise ValueError(
                 "pasted expected SHA-256 does not match the source image in lab results.json; "
@@ -574,6 +571,9 @@ def _check_source_identity(
             )
         status = "expected_hash_matches_run"
         hash_evidence = "pasted_hash_matches_run_but_local_image_digest_was_not_computed"
+    elif reference_sha or prediction_sha:
+        status = "partial_identity"
+        hash_evidence = "only_one_computed_image_digest_available"
     elif expected_sha or prediction_sha:
         status = "partial_identity"
         hash_evidence = "only_pasted_or_run_hash_available"
