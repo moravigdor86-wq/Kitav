@@ -62,6 +62,8 @@ def _report(
                     "kitav_local": {
                         "source": "kitav_local_segmentation.predictions",
                         "iou_threshold": 0.5,
+                        "reference_lines": 10,
+                        "predicted_lines": line_tp + line_fp,
                         "true_positive": line_tp,
                         "false_positive": line_fp,
                         "false_negative": line_fn,
@@ -313,6 +315,7 @@ class AggregateEvaluationTests(unittest.TestCase):
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 5,
         }
         reports[1]["multi_engine_benchmark"]["reference"]["line_count"] = 1
+        reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reference_lines"] = 1
         reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
             "concordant_pairs": 0, "discordant_pairs": 0,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 0,
