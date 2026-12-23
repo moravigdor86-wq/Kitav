@@ -41,7 +41,7 @@ def _report(
     include_hybrid: bool = True,
 ) -> dict:
     return {
-        "source_identity": {"status": "verified_match"},
+        "source_identity": {"status": "verified_match", "same_source_verified": True},
         "multi_engine_benchmark": {
             "reference": {
                 "human_verified": human_verified,
@@ -153,6 +153,47 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(capped["pages_partial_or_unknown"], 1)
         self.assertEqual(capped["pages_full_coverage"], 1)
         self.assertNotIn("tesseract_capped", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
+    def test_human_verified_page_without_computed_source_identity_is_excluded(self):
+        report = _report(
+            human_verified=True, chars=100,
+            tesseract_edits=1, tesseract_units=100,
+            line_tp=10, line_fp=0, line_fn=0,
+            heocr_line_edits=1, heocr_line_units=100,
+        )
+        report["source_identity"] = {
+            "status": "expected_hash_matches_run",
+            "same_source_verified": False,
+            "prediction_sha256": "a" * 64,
+        }
+
+        result = aggregate_reports([report], ["page_without_computed_hash"])
+
+        self.assertEqual(result["metric_page_count"], 0)
+        self.assertEqual(result["reference"]["human_verified_pages"], 1)
+        self.assertEqual(result["reference"]["human_verified_pages_excluded_unverified_source"], 1)
+        self.assertEqual(result["source_identity"]["expected_hash_matches_run_pages"], 1)
+        self.assertEqual(result["ocr_engines"], {})
+        self.assertFalse(result["documents"][0]["included_in_aggregate_metrics"])
+
+    def test_duplicate_source_images_are_rejected(self):
+        first = _report(
+            human_verified=True, chars=100,
+            tesseract_edits=1, tesseract_units=100,
+            line_tp=10, line_fp=0, line_fn=0,
+            heocr_line_edits=1, heocr_line_units=100,
+        )
+        second = _report(
+            human_verified=True, chars=100,
+            tesseract_edits=1, tesseract_units=100,
+            line_tp=10, line_fp=0, line_fn=0,
+            heocr_line_edits=1, heocr_line_units=100,
+        )
+        first["source_identity"]["prediction_sha256"] = "b" * 64
+        second["source_identity"]["prediction_sha256"] = "B" * 64
+
+        with self.assertRaisesRegex(ValueError, "same source image appears"):
+            aggregate_reports([first, second])
 
     def test_missing_page_engine_is_not_ranked_as_full_dataset_result(self):
         reports = [
