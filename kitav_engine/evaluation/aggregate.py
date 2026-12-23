@@ -346,7 +346,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
             f"<tr><td>{esc(key)}</td><td>{item['precision'] * 100:.2f}%</td>"
             f"<td>{item['recall'] * 100:.2f}%</td><td>{item['f1'] * 100:.2f}%</td>"
             f"<td>{item['true_positive']} / {item['false_positive']} / {item['false_negative']}</td>"
-            f"<td>{item.get('pages_present', 0)}/{item.get('pages_expected', 0)}</td>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_expected', 0)}; חלקיים: {item.get('pages_partial', 0)}; חסרים: {item.get('pages_missing', 0)}</td>"
             f"<td>{configuration_label(item)}</td></tr>"
         )
 
@@ -379,7 +379,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
         f'עמודים שלא נכללו כי לא סומנו כמאומתים: <b>{result.get("reference", {}).get("pages_not_marked_human_verified_excluded", 0)}</b> · '
         f'עמודים מאומתים ללא SHA מקור מאומת: <b>{result.get("reference", {}).get("human_verified_pages_excluded_unverified_source", 0)}</b></p></section>',
         table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא", "גרסה וטביעות מודלים"], ocr_rows),
-        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN", "עמודים שנבדקו", "גרסה וטביעות מודלים"], line_rows),
+        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN", "עמודים בכיסוי מלא / חלקי / חסרים", "גרסה וטביעות מודלים"], line_rows),
         table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא", "גרסה וטביעות מודלים"], line_ocr_rows),
         table("עמודים שנכללו", ["מזהה", "אימות אנושי", "זהות מקור", "במדדים המאוחדים"], document_rows),
         "<section><h2>דירוגים</h2><ul>"
