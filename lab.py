@@ -60,10 +60,15 @@ def detect_tesseract() -> dict[str, Any]:
                 if path_end > path_start:
                     tessdata_dir = Path(combined[path_start:path_end]).expanduser()
             tsv_config = bool(tessdata_dir and (tessdata_dir / 'configs' / 'tsv').is_file())
+            hebrew_model = tessdata_dir / 'heb.traineddata' if tessdata_dir else None
+            hebrew_model_sha256 = (
+                sha256(hebrew_model) if hebrew_model is not None and hebrew_model.is_file() else None
+            )
             return {'available': v.returncode == 0, 'path': candidate,
                     'version': (v.stdout or v.stderr).splitlines()[0] if v.returncode == 0 else None,
                     'hebrew_data': hebrew, 'languages_output': combined[-3000:],
                     'tessdata_dir': str(tessdata_dir) if tessdata_dir else None,
+                    'hebrew_model_sha256': hebrew_model_sha256,
                     'tsv_config': tsv_config,
                     'command_ok': v.returncode == 0}
         except Exception as exc:
