@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.metadata
+import html
 import io
 import json
 import statistics
@@ -231,6 +232,91 @@ def evaluate_rows(
     }
 
 
+def write_html_report(report: dict[str, Any], output_path: Path) -> None:
+    """Write a transcript-free local HTML summary."""
+    def percent(value: Any) -> str:
+        return "—" if value is None else f"{float(value) * 100:.2f}%"
+
+    rows = []
+    for item in report.get("per_sample", []):
+        status = {
+            "success": "נקראה",
+            "blank": "פלט ריק",
+            "error": "שגיאה",
+        }.get(item.get("status"), str(item.get("status", "לא ידוע")))
+        rows.append(
+            "<tr>"
+            f"<td>{int(item.get('sample_index', 0)) + 1}</td>"
+            f"<td>{int(item.get('line_index', 0)) + 1}</td>"
+            f"<td>{html.escape(status)}</td>"
+            f"<td>{percent(item.get('cer'))}</td>"
+            f"<td>{percent(item.get('wer'))}</td>"
+            f"<td>{percent(item.get('confidence'))}</td>"
+            "</tr>"
+        )
+
+    all_metrics = report.get("metrics_including_blank_and_failed_reads", {})
+    nonblank_metrics = report.get("metrics_excluding_blank_and_failed_reads", {})
+    dataset = report.get("dataset", {})
+    model = report.get("model", {})
+    body = f"""<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>דוח בדיקת כתב יד עברי — KITAV</title>
+<style>
+body{{font-family:Arial,sans-serif;background:#f3f5f8;color:#182230;margin:0;padding:22px;line-height:1.6}}
+main{{max-width:1100px;margin:auto}}
+section{{background:#fff;border:1px solid #dce2e9;border-radius:12px;padding:16px;margin:12px 0}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}}
+.card{{background:#f8fafc;border:1px solid #e4e8ee;border-radius:9px;padding:12px}}
+.value{{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}}
+.muted{{color:#647184;font-size:13px}}
+table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
+th,td{{border-bottom:1px solid #e5e9ef;padding:8px;text-align:right}}
+th{{background:#f8fafc;position:sticky;top:0}}
+.wrap{{overflow:auto;max-height:580px}}
+</style>
+</head>
+<body><main>
+<h1>בדיקת זיהוי כתב יד עברי — KITAV</h1>
+<p class="muted">נוצר: {html.escape(str(report.get('created_utc', '')))} · {html.escape(str(dataset.get('id', '')))} · תצורה: {html.escape(str(dataset.get('config', '')))} · מודל: {html.escape(str(model.get('model', '')))}</p>
+<section><h2>היקף ההרצה</h2>
+<div class="grid">
+<div class="card"><div class="muted">שורות שנבדקו</div><div class="value">{report.get('lines_evaluated', 0)}</div></div>
+<div class="card"><div class="muted">קריאות מוצלחות</div><div class="value">{report.get('successful_reads', 0)}</div></div>
+<div class="card"><div class="muted">פלטים ריקים</div><div class="value">{report.get('blank_outputs', 0)}</div></div>
+<div class="card"><div class="muted">שגיאות קריאה/חיתוך</div><div class="value">{int(report.get('read_errors', 0)) + int(report.get('crop_or_dataset_errors', 0))}</div></div>
+</div></section>
+<section><h2>מדדים — כולל פלטים ריקים ושגיאות</h2>
+<div class="grid">
+<div class="card"><div class="muted">CER חציוני</div><div class="value">{percent(all_metrics.get('median_cer'))}</div></div>
+<div class="card"><div class="muted">CER מיקרו</div><div class="value">{percent(all_metrics.get('micro_cer'))}</div></div>
+<div class="card"><div class="muted">WER חציוני</div><div class="value">{percent(all_metrics.get('median_wer'))}</div></div>
+<div class="card"><div class="muted">WER מיקרו</div><div class="value">{percent(all_metrics.get('micro_wer'))}</div></div>
+</div>
+<p class="muted">CER/WER הם שיעורי שגיאה — נמוך יותר טוב. אלה אינם אחוזי דיוק.</p></section>
+<section><h2>מדדים משלימים — ללא פלטים ריקים ושגיאות</h2>
+<div class="grid">
+<div class="card"><div class="muted">CER מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_cer'))}</div></div>
+<div class="card"><div class="muted">WER מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_wer'))}</div></div>
+</div>
+<p class="muted">מדדים אלה משלימים בלבד ואינם מחליפים את המדדים הכוללים.</p></section>
+<section><h2>פירוט לפי שורה</h2>
+<div class="wrap"><table><thead><tr><th>דגימה</th><th>שורה</th><th>מצב</th><th>CER</th><th>WER</th><th>ביטחון המודל</th></tr></thead>
+<tbody>{''.join(rows) or '<tr><td colspan="6">לא נמצאו שורות להערכה</td></tr>'}</tbody></table></div>
+</section>
+<section><h2>פרטיות וגבולות הבדיקה</h2>
+<p>הדוח אינו מכיל תמונות, תמלולי אמת, פלטי OCR, מידע על הכותבים או מזהי תורמים.</p>
+<p>הבדיקה משתמשת בחיתוכי שורות שסופקו על ידי מאגר הייחוס. היא מודדת קריאת שורות בלבד ואינה מודדת חלוקה אוטומטית של עמוד לשורות.</p>
+<p class="muted">ממוצע הביטחון הוא אות פנימי של המודל ואינו הסתברות לדיוק.</p>
+</section>
+</main></body></html>"""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(body, encoding="utf-8")
+
+
 def load_reader():
     """Load and hash-check the exact HeOCR bundled line-reader assets."""
     version = importlib.metadata.version("heocr")
@@ -307,8 +393,11 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    html_path = args.output.with_suffix(".html")
+    write_html_report(report, html_path)
     print(json.dumps({
         "report": str(args.output),
+        "report_html": str(html_path),
         "dataset": report["dataset"],
         "model": report["model"],
         "lines_evaluated": report["lines_evaluated"],
