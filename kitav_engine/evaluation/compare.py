@@ -545,6 +545,12 @@ def _check_source_identity(
         reference.get("image_sha256") or reference_image.get("sha256"),
         "reference image SHA-256",
     )
+    # If Web Crypto was unavailable in the local browser, the annotator keeps
+    # the SHA pasted by the user separate from a digest computed from the file.
+    expected_sha = _validated_sha256(
+        reference_image.get("expected_sha256_from_lab"),
+        "expected source image SHA-256",
+    )
     sample = prediction_payload.get("sample")
     sample = sample if isinstance(sample, dict) else {}
     prediction_sha = _validated_sha256(sample.get("sha256"), "prediction image SHA-256")
@@ -556,10 +562,24 @@ def _check_source_identity(
                 "check that both files refer to the exact same image"
             )
         status = "verified_match"
+        hash_evidence = "computed_image_digest_matches_run"
     elif reference_sha or prediction_sha:
         status = "partial_identity"
+        hash_evidence = "only_one_computed_image_digest_available"
+    elif expected_sha and prediction_sha:
+        if expected_sha != prediction_sha:
+            raise ValueError(
+                "pasted expected SHA-256 does not match the source image in lab results.json; "
+                "check the copied value"
+            )
+        status = "expected_hash_matches_run"
+        hash_evidence = "pasted_hash_matches_run_but_local_image_digest_was_not_computed"
+    elif expected_sha or prediction_sha:
+        status = "partial_identity"
+        hash_evidence = "only_pasted_or_run_hash_available"
     else:
         status = "not_available"
+        hash_evidence = "no_image_hash_available"
 
     reference_width = reference_image.get("width")
     reference_height = reference_image.get("height")
@@ -578,7 +598,9 @@ def _check_source_identity(
     return {
         "status": status,
         "reference_sha256": reference_sha,
+        "expected_sha256_from_lab": expected_sha,
         "prediction_sha256": prediction_sha,
+        "hash_evidence": hash_evidence,
         "same_source_verified": status == "verified_match",
         "dimensions_status": "verified_match" if dimensions_verified else "not_available",
         "reference_dimensions": (
@@ -616,7 +638,8 @@ def _render_html_report(result: dict[str, Any]) -> str:
     if identity:
         status = identity.get("status", "unknown")
         label = {
-            "verified_match": "התמונה אומתה — SHA-256 תואם",
+            "verified_match": "התמונה אומתה — SHA-256 שחושב מקובץ המקור תואם",
+            "expected_hash_matches_run": "טביעת ה-SHA שהודבקה תואמת לדוח, אך הדפדפן לא חישב טביעה מקובץ התמונה",
             "partial_identity": "אימות חלקי בלבד — חסרה טביעת מקור באחד הקבצים",
             "not_available": "לא ניתן לאמת את זהות התמונה",
         }.get(status, str(status))
