@@ -52,6 +52,19 @@ def test_public_kraken_manifest_has_licence_and_hash_metadata():
         assert len(item["sha256"]) == 64
 
 
+def test_heocr_runtime_pin_and_windows_installer_use_verified_0423():
+    requirements = (ROOT / "requirements-heocr-lab.txt").read_text(encoding="utf-8")
+    installer = (ROOT / "scripts" / "install_engines.ps1").read_text(encoding="utf-8-sig")
+    runner = (ROOT / "lab.py").read_text(encoding="utf-8")
+
+    assert "heocr==0.4.23" in requirements
+    assert "heocr-0.4.23-py3-none-any.whl" in installer
+    assert "8b904cd830576dd9b13540e0e820bd587fd2f42fc509483148a43578a02928ed" in installer
+    assert "0.4.22" not in installer
+    assert "0.4.23" in runner
+    assert (ROOT / "engines" / "verify_heocr_runtime.py").is_file()
+
+
 def test_windows_lab_installer_accepts_python_314_first():
     installer = (ROOT / "scripts" / "install_lab.ps1").read_text(encoding="utf-8-sig")
     assert "foreach ($v in @('3.14','3.13','3.12','3.11'))" in installer
