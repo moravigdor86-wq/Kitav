@@ -110,17 +110,16 @@ jobs:
           python -m pip install --prefer-binary "heocr==0.4.23" "opencv-python-headless>=4.10,<5"
       - name: Verify the extraction API and bundled handwriting model
         run: python engines/verify_heocr_runtime.py
-      - name: Prepare one-off offline HeOCR bundle for private local validation
+      - name: Prepare one-off HeOCR wheelhouse for private local validation
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[kitav-heocr-offline-bundle]') && runner.os == 'Linux'
         run: |
-          mkdir -p .heocr-offline-bundle/wheelhouse .heocr-offline-bundle/models/heocr-cache
+          mkdir -p .heocr-offline-bundle/wheelhouse
           python -m pip download --only-binary=:all: --prefer-binary --dest .heocr-offline-bundle/wheelhouse "heocr==0.4.23" "opencv-python-headless>=4.10,<5"
-          python kitav_engine/download_heocr.py --url 'https://huggingface.co/HeOCR/heocr-seg-handwriting/resolve/99ad4f5ccaf96cb28d7ade2f7b77a6d3d7cb6ca4/heocr-seg-handwriting-v1.onnx' --output .heocr-offline-bundle/models/heocr-cache/heocr-seg-handwriting-onnx-v1.onnx --sha256 'da590ab68fa879aef0c360c2f1427fe94dd7d10379d99123b235c0da037ce1bd' --min-bytes 5078708 --label 'HeOCR ONNX page segmenter' --attempts 4 --retry-delay 2
           python -c "import hashlib,json,pathlib,sys; root=pathlib.Path('.heocr-offline-bundle'); files=[p for p in root.rglob('*') if p.is_file()]; manifest={'python':sys.version,'files':[{'path':p.relative_to(root).as_posix(),'size_bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}; (root/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')"
-      - name: Upload one-off offline HeOCR bundle
+      - name: Upload one-off HeOCR wheelhouse
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[kitav-heocr-offline-bundle]') && runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: kitav-heocr-offline-bundle-py313-linux-${{ github.sha }}
+          name: kitav-heocr-wheelhouse-py313-linux-${{ github.sha }}
           path: .heocr-offline-bundle/
           retention-days: 1
