@@ -192,7 +192,10 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
         candidates[key] = {
             "source": f"{source}.predictions",
             "lines": lines,
-            "coverage_complete": container.get("status", "success") == "success",
+            "coverage_complete": (
+                container.get("status", "success") == "success"
+                and len(lines) == len(raw)
+            ),
             "ignored_records_without_geometry": len(raw) - len(lines),
         }
 
@@ -207,7 +210,11 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
         candidates["r4d_geometry"] = {
             "source": "r4d.geometry.lines",
             "lines": lines,
-            "coverage_complete": isinstance(r4d, dict) and r4d.get("status", "success") == "success",
+            "coverage_complete": (
+                isinstance(r4d, dict)
+                and r4d.get("status", "success") == "success"
+                and len(lines) == len(raw_r4d_lines)
+            ),
             "ignored_records_without_geometry": len(raw_r4d_lines) - len(lines),
         }
 
@@ -243,15 +250,16 @@ def _has_complete_line_geometry(rows: Any, expected_count: Any) -> bool:
         expected = len(rows) if expected_count is None else int(expected_count)
     except (TypeError, ValueError):
         return False
+    if expected < 0 or len(rows) != expected:
+        return False
     # A skipped crop is not a failed OCR read: it was never attempted.
     # An OCR error with valid geometry does count as attempted and is scored as empty text.
-    usable_count = sum(
+    return all(
         isinstance(row, dict)
         and (row.get("bbox") is not None or row.get("polygon") is not None)
         and row.get("status") not in {"skipped", "not_run", "not_evaluated"}
         for row in rows
     )
-    return expected >= 0 and usable_count >= expected
 
 
 def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]]:
