@@ -111,6 +111,7 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
     heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
     tesseract = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
     pages = tesseract.get("page_results") if isinstance(tesseract.get("page_results"), dict) else {}
+    kraken73 = engines.get("kraken73") if isinstance(engines.get("kraken73"), dict) else {}
 
     candidates: dict[str, dict[str, str]] = {}
 
@@ -208,6 +209,21 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
             "tesseract_line_crops", "tesseract.line_text_preview", tesseract.get("line_text_preview"),
             coverage_complete=False,
         )
+    kraken_reads = kraken73.get("line_reads")
+    kraken_complete = (
+        kraken73.get("line_evaluation_complete") is True
+        and _has_complete_line_geometry(kraken_reads, kraken73.get("line_count_supplied"))
+    )
+    if isinstance(kraken_reads, list):
+        kraken_text = "\\n".join(
+            row.get("text", "") if isinstance(row, dict) and row.get("status") == "success" else ""
+            for row in kraken_reads
+        )
+        add(
+            "kraken73_line_crops", "kraken73.line_reads", kraken_text,
+            coverage_complete=kraken_complete,
+            include_empty=kraken_complete,
+        )
     return candidates
 
 
@@ -303,6 +319,7 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
     """Collect OCR text associated with detected line geometry from each reader."""
     heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
     tesseract = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
+    kraken73 = engines.get("kraken73") if isinstance(engines.get("kraken73"), dict) else {}
     candidates: dict[str, dict[str, Any]] = {}
 
     for key, source, rows, coverage_complete in (
@@ -322,6 +339,13 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
             tesseract.get("line_evaluation_complete", False) is True
             and _has_complete_line_geometry(
                 tesseract.get("line_reads"), tesseract.get("line_count_detected")
+            ),
+        ),
+        (
+            "kraken73_line_crops", "kraken73.line_reads", kraken73.get("line_reads"),
+            kraken73.get("line_evaluation_complete") is True
+            and _has_complete_line_geometry(
+                kraken73.get("line_reads"), kraken73.get("line_count_supplied")
             ),
         ),
     ):
@@ -459,6 +483,7 @@ def _engine_configuration_metadata(
     heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
     tess = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
     r4d = engines.get("r4d") if isinstance(engines.get("r4d"), dict) else {}
+    kraken73 = engines.get("kraken73") if isinstance(engines.get("kraken73"), dict) else {}
     model_inventory = heocr.get("model_inventory")
     model_inventory = model_inventory if isinstance(model_inventory, dict) else {}
 
@@ -502,6 +527,12 @@ def _engine_configuration_metadata(
             "heocr_engine_version": r4d.get("heocr_engine_version"),
             "models": r4d_models,
         },
+        "kraken73": {
+            "kraken_version": kraken73.get("kraken_version"),
+            "model": kraken73.get("model"),
+            "model_md5": kraken73.get("model_md5"),
+            "model_sha256": kraken73.get("model_sha256"),
+        },
     }
 
 
@@ -542,6 +573,11 @@ def _benchmark_all_engines(
         elif key == "tesseract_line_crops":
             configuration = {
                 "reader": engine_configs["tesseract"],
+                "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
+            }
+        elif key == "kraken73_line_crops":
+            configuration = {
+                "reader": engine_configs["kraken73"],
                 "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
             }
         else:
@@ -596,6 +632,12 @@ def _benchmark_all_engines(
             elif key == "heocr_line_crops":
                 line_ocr_configuration = {
                     "reader": engine_configs["heocr"],
+                    "segmentation": engine_configs["kitav"],
+                    "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
+                }
+            elif key == "kraken73_line_crops":
+                line_ocr_configuration = {
+                    "reader": engine_configs["kraken73"],
                     "segmentation": engine_configs["kitav"],
                     "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
                 }
