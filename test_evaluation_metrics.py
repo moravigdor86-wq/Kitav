@@ -111,6 +111,7 @@ class EvaluationMetricsTests(unittest.TestCase):
             },
             "tesseract": {
                 "version": "5.3.0",
+                "hebrew_model_sha256": "b" * 64,
                 "line_evaluation_complete": True,
                 "line_reads": [{"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"}],
                 "page_results": {"page_psm_6": {"text": "ברוך"}},
@@ -131,6 +132,10 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(
             result["ocr_engines"]["tesseract_page_psm_6"]["engine_metadata"]["version"],
             "5.3.0",
+        )
+        self.assertEqual(
+            result["ocr_engines"]["tesseract_page_psm_6"]["engine_metadata"]["hebrew_model_sha256"],
+            "b" * 64,
         )
         self.assertEqual(
             result["line_detection_engines"]["kitav_hybrid"]["engine_metadata"]["lab_version"],
