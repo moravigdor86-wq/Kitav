@@ -342,6 +342,41 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(order["pages_without_order_pairs"], 0)
         self.assertEqual(result["rankings"]["reading_order_by_highest_accuracy"], ["kitav_local"])
 
+    def test_reading_order_ranking_excludes_pages_with_unmatched_reference_lines(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=2, line_fp=0, line_fn=8,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+        ]
+        reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 10,
+            "concordant_pairs": 20, "discordant_pairs": 0,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 20,
+        }
+        reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 2,
+            "concordant_pairs": 1, "discordant_pairs": 0,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 1,
+        }
+
+        result = aggregate_reports(reports, ["complete_page", "partially_detected_page"])
+        order = result["line_detection_engines"]["kitav_local"]["reading_order"]
+
+        self.assertEqual(order["pages_eligible_for_order"], 2)
+        self.assertEqual(order["pages_with_order_pairs"], 2)
+        self.assertEqual(order["pages_with_partial_line_matches"], 1)
+        self.assertEqual(order["pages_with_complete_order_evidence"], 1)
+        self.assertNotIn("kitav_local", result["rankings"]["reading_order_by_highest_accuracy"])
+
     def test_all_partial_segmentation_pages_have_no_aggregate_f1(self):
         reports = [
             _report(
