@@ -40,16 +40,14 @@ class Kraken73WorkerManifestTests(unittest.TestCase):
         self.assertEqual(rows[0]["crop_path"], self.root / "crops" / "line1.png")
 
     def test_manifest_rejects_paths_outside_the_kitav_root(self):
-        outside = self.root.parent / "outside.png"
-        outside.write_bytes(b"outside")
-        try:
+        with tempfile.TemporaryDirectory() as outside_directory:
+            outside = Path(outside_directory) / "outside.png"
+            outside.write_bytes(b"outside")
             manifest = self._manifest([
-                {"index": 1, "crop": "../outside.png", "bbox": [0, 0, 100, 20]},
+                {"index": 1, "crop": str(outside), "bbox": [0, 0, 100, 20]},
             ])
             with self.assertRaisesRegex(ValueError, "escapes"):
                 load_line_manifest(manifest, self.root)
-        finally:
-            outside.unlink(missing_ok=True)
 
     def test_manifest_rejects_duplicate_or_non_contiguous_indices(self):
         manifest = self._manifest([

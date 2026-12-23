@@ -22,6 +22,8 @@ $StatusPath = Join-Path $Root 'kraken_7_3_status.json'
 if (Test-Path $StatusPath) {
   $Obj = Get-Content $StatusPath -Raw | ConvertFrom-Json
   $Obj | Add-Member -NotePropertyName distro -NotePropertyValue $Distro -Force
-  $Obj | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $StatusPath
+  $Json = $Obj | ConvertTo-Json -Depth 8
+  $Utf8NoBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false
+  [System.IO.File]::WriteAllText($StatusPath, $Json, $Utf8NoBom)
 }
 Write-Host 'Kraken 7.3 + BLLA + PP-OCRv6 נבדקו על תמונות סינתטיות בלבד.' -ForegroundColor Green

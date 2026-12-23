@@ -570,7 +570,7 @@ def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | Non
         if not status_path.is_file():
             return {'status': 'skipped', 'reason': 'Kraken 7.3 לא הותקן. הפעל scripts/install_kraken_7_3_wsl.ps1.'}
         try:
-            install_status = json.loads(status_path.read_text(encoding='utf-8'))
+            install_status = json.loads(status_path.read_text(encoding='utf-8-sig'))
         except Exception as exc:
             return {'status': 'error', 'reason': f'קובץ סטטוס Kraken 7.3 אינו תקין: {exc}'}
         if install_status.get('status') != 'ready':

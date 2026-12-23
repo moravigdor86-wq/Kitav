@@ -20,8 +20,6 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from platformdirs import user_data_dir
-
 EXPECTED_KRAKEN_VERSION = "7.3"
 EXPECTED_MODEL_MD5 = "e3411a453ce3b9e9efae3f8631d85762"
 MODEL_DOI = "10.5281/zenodo.21788410"
@@ -99,6 +97,7 @@ def find_model(explicit: str | None = None) -> Path:
             raise FileNotFoundError(f"PP-OCRv6 medium model does not exist: {candidate}")
         return candidate
 
+    from platformdirs import user_data_dir
     root = Path(user_data_dir("htrmopo")).expanduser()
     if root.is_dir():
         matches = sorted(
