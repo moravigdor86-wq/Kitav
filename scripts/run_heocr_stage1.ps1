@@ -1,0 +1,108 @@
+param(
+  [Parameter(Mandatory = $true)]
+  [string]$Image
+)
+
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
+
+try {
+  $Image = $Image.Trim().Trim('"')
+  $ImagePath = (Resolve-Path -LiteralPath $Image -ErrorAction Stop).Path
+  if (-not (Test-Path -LiteralPath $ImagePath -PathType Leaf)) {
+    throw "קובץ התמונה לא נמצא: $ImagePath"
+  }
+
+  $HeocrPython = Join-Path $Root '.venv-heocr\Scripts\python.exe'
+  $Worker = Join-Path $Root 'engines\heocr_worker.py'
+  $EngineRoot = Join-Path $Root 'kitav_engine'
+  if (-not (Test-Path $HeocrPython)) {
+    throw 'סביבת HeOCR חסרה. הפעל תחילה התקנת_מנועים.bat.'
+  }
+  if (-not (Test-Path $Worker)) { throw 'קובץ HeOCR worker חסר.' }
+
+  $Version = (& $HeocrPython -c 'import importlib.metadata; print(importlib.metadata.version("heocr"))' 2>&1 | Select-Object -Last 1).ToString().Trim()
+  if ($LASTEXITCODE -ne 0 -or $Version -ne '0.4.23') {
+    throw "נדרשת HeOCR 0.4.23 בסביבה המבודדת; נמצאה גרסה: $Version"
+  }
+
+  $Stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+  $Output = Join-Path $Root "results\heocr_stage1\$Stamp"
+  New-Item -ItemType Directory -Force -Path $Output | Out-Null
+
+  $env:HEOCR_MODELS = Join-Path $Root 'models\heocr-cache'
+  $env:HEOCR_NO_UPDATE_CHECK = '1'
+  $env:HF_HUB_DISABLE_TELEMETRY = '1'
+  $env:HF_HUB_OFFLINE = '1'
+
+  $Tesseract = Get-Command 'tesseract.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+  $Arguments = @(
+    $Worker, '--image', $ImagePath, '--output', $Output,
+    '--engine-root', $EngineRoot, '--root', $Root, '--max-lines', '0'
+  )
+  if ($Tesseract) {
+    $Arguments += @('--tesseract', $Tesseract.Source)
+    $env:HEOCR_TESSERACT = $Tesseract.Source
+  }
+
+  Write-Host ''
+  Write-Host 'KITAV — שלב 1: בדיקת HeOCR על מסמך אמיתי' -ForegroundColor Cyan
+  Write-Host "קובץ: $ImagePath"
+  Write-Host "גרסת HeOCR: $Version"
+  Write-Host 'מצב: מסמך מלא + כל חיתוכי השורות שזוהו (ללא הגבלת מספר שורות).'
+  Write-Host 'ההרצה מקומית; התמונה והתוצאות אינן נשלחות ל-GitHub.'
+  Write-Host ''
+
+  & $HeocrPython @Arguments
+  $WorkerExit = $LASTEXITCODE
+
+  $ResultPath = Join-Path $Output 'worker_result.json'
+  if (-not (Test-Path $ResultPath)) {
+    throw "ה-worker לא יצר worker_result.json. קוד יציאה: $WorkerExit"
+  }
+  $Result = Get-Content -Raw -Encoding UTF8 $ResultPath | ConvertFrom-Json
+
+  $Summary = [ordered]@{
+    created = (Get-Date).ToString('o')
+    image = $ImagePath
+    heocr_version = $Version
+    worker_exit_code = $WorkerExit
+    worker_status = $Result.status
+    whole_page_characters = $Result.whole_page.char_count
+    detected_lines = $Result.line_count_detected
+    supplied_lines = $Result.line_count_supplied
+    successful_line_reads = $Result.line_read_success_count
+    failed_or_blank_line_reads = $Result.line_read_error_count
+    line_evaluation_complete = $Result.line_evaluation_complete
+    output_directory = $Output
+    accuracy_note = 'No human-verified transcription was supplied; this run measures runtime/output only, not CER/WER accuracy.'
+  }
+  $SummaryPath = Join-Path $Output 'stage1_summary.json'
+  $Summary | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $SummaryPath
+
+  Write-Host ''
+  Write-Host 'סיכום הרצה:' -ForegroundColor Green
+  $Summary | ConvertTo-Json -Depth 5
+  Write-Host ''
+  Write-Host "טקסט עמוד מלא: $(Join-Path $Output 'whole_page.txt')"
+  Write-Host "טקסט שורות: $(Join-Path $Output 'line_text.txt')"
+  Write-Host "תוצאות מפורטות: $ResultPath"
+  Write-Host "סיכום: $SummaryPath"
+
+  if ($WorkerExit -ne 0 -or $Result.status -notin @('success', 'no_reading')) {
+    exit 1
+  }
+  exit 0
+}
+catch {
+  Write-Host ("שגיאה: " + $_.Exception.Message) -ForegroundColor Red
+  exit 1
+}
+finally {
+  Remove-Item Env:HEOCR_MODELS -ErrorAction SilentlyContinue
+  Remove-Item Env:HEOCR_NO_UPDATE_CHECK -ErrorAction SilentlyContinue
+  Remove-Item Env:HF_HUB_DISABLE_TELEMETRY -ErrorAction SilentlyContinue
+  Remove-Item Env:HF_HUB_OFFLINE -ErrorAction SilentlyContinue
+  Remove-Item Env:HEOCR_TESSERACT -ErrorAction SilentlyContinue
+}
