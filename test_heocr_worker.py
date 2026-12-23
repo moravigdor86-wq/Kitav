@@ -133,6 +133,83 @@ class HeOCRWorkerTests(unittest.TestCase):
             self.assertTrue((out / "line_text.txt").is_file())
             self.assertEqual(len(list((out / "lines").glob("line_*.png"))), result["line_count_supplied"])
 
+    def test_failed_heocr_line_read_keeps_its_position_in_joined_text(self):
+        class FailFirstLine(FakeHeOCR):
+            def extract(self, path, **kwargs):
+                self.calls.append({"path": str(path), "kwargs": dict(kwargs)})
+                # First call is whole-page OCR; second call is the first line crop.
+                if len(self.calls) == 2:
+                    raise RuntimeError("synthetic line OCR failure")
+                return FakeDoc("טקסט בדיקה")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "page.png"
+            Image.new("RGB", (502, 768), "white").save(image)
+            from PIL import ImageDraw
+            with Image.open(image) as im:
+                draw = ImageDraw.Draw(im)
+                for y in range(80, 700, 27):
+                    draw.line((30, y, 470, y + 2), fill=(20, 30, 130), width=3)
+                im.save(image)
+
+            fake = FailFirstLine()
+            result = MODULE.run_heocr(
+                image, root / "out", ROOT / "kitav_engine",
+                heocr_module=fake, heocr_models_module=FakeHeOCRModels,
+            )
+
+            self.assertTrue(result["line_evaluation_complete"])
+            self.assertEqual(result["line_reads"][0]["status"], "error")
+            self.assertEqual(
+                result["text_from_line_crops"].splitlines()[0],
+                "",
+            )
+            self.assertEqual(
+                len(result["text_from_line_crops"].splitlines()),
+                result["line_count_supplied"],
+            )
+
+    def test_failed_r4d_line_read_keeps_its_position_in_joined_text(self):
+        class FailFirstR4DLine(FakeHeOCR):
+            def extract(self, path, **kwargs):
+                self.calls.append({"path": str(path), "kwargs": dict(kwargs)})
+                if "/r4d_lines/line_001.png" in str(path).replace("\\", "/"):
+                    raise RuntimeError("synthetic R4D line OCR failure")
+                return FakeDoc("טקסט בדיקה")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = root / "page.png"
+            Image.new("RGB", (140, 100), "white").save(image)
+            from PIL import ImageDraw
+            with Image.open(image) as im:
+                draw = ImageDraw.Draw(im)
+                draw.line((8, 22, 130, 22), fill=(20, 20, 120), width=3)
+                draw.line((8, 72, 130, 72), fill=(20, 20, 120), width=3)
+                im.save(image)
+            geom = root / "geometry.json"
+            geom.write_text(json.dumps({
+                "lines": [
+                    {"order": 0, "polygon": [[5, 5], [135, 5], [135, 40], [5, 40]]},
+                    {"order": 1, "polygon": [[5, 50], [135, 50], [135, 90], [5, 90]]},
+                ],
+            }), encoding="utf-8")
+
+            result = MODULE.run_heocr(
+                image, root / "out", ROOT / "kitav_engine",
+                heocr_module=FailFirstR4DLine(),
+                r4d_geometry_path=geom,
+                heocr_models_module=FakeHeOCRModels,
+            )
+
+            self.assertEqual(result["r4d_line_reads"][0]["status"], "error")
+            self.assertEqual(result["r4d_line_reads"][1]["status"], "success")
+            self.assertEqual(
+                result["r4d_line_text"].splitlines(),
+                ["", "טקסט בדיקה"],
+            )
+
     def test_max_lines_limit_is_respected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
