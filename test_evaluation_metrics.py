@@ -117,6 +117,35 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(partial["status"], "partial_identity")
         self.assertFalse(partial["same_source_verified"])
 
+    def test_pasted_expected_hash_is_not_misreported_as_computed_identity(self):
+        expected = "c" * 64
+        matching_run = {"sample": {"sha256": expected, "width": 100, "height": 50}}
+        reference = {
+            "image": {
+                "sha256": None,
+                "expected_sha256_from_lab": expected,
+                "width": 100,
+                "height": 50,
+            },
+        }
+        result = _check_source_identity(reference, matching_run)
+        self.assertEqual(result["status"], "expected_hash_matches_run")
+        self.assertFalse(result["same_source_verified"])
+        self.assertEqual(
+            result["hash_evidence"],
+            "pasted_hash_matches_run_but_local_image_digest_was_not_computed",
+        )
+
+        wrong_expected = {
+            "image": {
+                "expected_sha256_from_lab": "d" * 64,
+                "width": 100,
+                "height": 50,
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "pasted expected SHA-256 does not match"):
+            _check_source_identity(wrong_expected, matching_run)
+
     def test_per_line_ocr_metrics_penalize_failed_line_reads(self):
         reference = {
             "human_verified": True,
