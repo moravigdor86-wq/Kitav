@@ -34,7 +34,7 @@ Hugging Face datasets package):
 
 ~~~powershell
 .venv-heocr\Scripts\python.exe -m pip install datasets
-huggingface-cli login
+hf auth login
 .venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --config lines --split test
 ~~~
 
