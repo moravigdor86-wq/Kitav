@@ -868,8 +868,7 @@ def _render_html_report(result: dict[str, Any]) -> str:
 
         ocr_rows = []
         for key, item in (benchmark.get("ocr_engines") or {}).items():
-            metrics = item.get("text") if isinstance(item, dict) else {}
-            metrics = metrics if isinstance(metrics, dict) else {}
+            metrics = item if isinstance(item, dict) else {}
             cer = metrics.get("cer", {})
             wer = metrics.get("wer", {})
             ocr_rows.append(
