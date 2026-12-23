@@ -202,6 +202,35 @@ class EvaluationMetricsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pasted expected SHA-256 does not match"):
             _check_source_identity(wrong_expected, matching_run)
 
+    def test_r4d_ocr_document_text_keeps_blank_failed_line_positions(self):
+        reference = {
+            "text": "ברוך\nהבא",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "text": "ברוך"},
+                {"bbox": [0, 30, 100, 50], "text": "הבא"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "r4d_line_count_supplied": 2,
+                "r4d_line_reads": [
+                    {"status": "error", "bbox": [0, 0, 100, 20], "text": ""},
+                    {"status": "success", "bbox": [0, 30, 100, 50], "text": "הבא"},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        reading = result["ocr_engines"]["heocr_on_r4d_crops"]
+        self.assertTrue(reading["coverage_complete"])
+        self.assertAlmostEqual(reading["cer"]["rate"], 4 / 7)
+        self.assertAlmostEqual(reading["wer"]["rate"], 0.5)
+        per_line = result["ocr_line_engines"]["heocr_on_r4d_crops"]["text"]["per_line"]
+        self.assertEqual(per_line[0]["cer"]["edits"], 4)
+        self.assertEqual(per_line[1]["cer"]["edits"], 0)
+
     def test_per_line_ocr_metrics_penalize_failed_line_reads(self):
         reference = {
             "human_verified": True,
