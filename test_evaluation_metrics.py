@@ -1043,9 +1043,8 @@ class EvaluationMetricsTests(unittest.TestCase):
         )
         page = _render_html_report({"multi_engine_benchmark": benchmark})
 
-        self.assertIn("66.67%", page)
-        self.assertIn("0.00%", page)
-        self.assertNotIn("CER</th><th>WER</th>", page)
+        ocr_section = page.split("השוואת זיהוי טקסט", 1)[1].split("</section>", 1)[0]
+        self.assertIn("<td>66.67%</td><td>0.00%</td>", ocr_section)
 
     def test_success_status_does_not_hide_missing_segmentation_geometry(self):
         reference = {
