@@ -12,17 +12,18 @@ permissions:
 
 jobs:
   tests:
-    name: Synthetic regression tests
+    name: Synthetic regression tests (Python ${{ matrix.python-version }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        python-version: ["3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
       - name: Assemble source bundle (Ubuntu)
         if: runner.os == 'Linux' && hashFiles('lab.py') == ''
         shell: bash
@@ -72,7 +73,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: kitav-tested-source-${{ github.sha }}
+          name: kitav-tested-source-py${{ matrix.python-version }}-${{ matrix.os }}-${{ github.sha }}
           path: |
             VERSION.txt
             lab.py
