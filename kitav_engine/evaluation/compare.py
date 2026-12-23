@@ -823,6 +823,7 @@ def _render_html_report(result: dict[str, Any]) -> str:
                 f"<td>{float(item.get('recall', 0)) * 100:.2f}%</td>"
                 f"<td><b>{float(item.get('f1', 0)) * 100:.2f}%</b></td>"
                 f"<td>{count(item.get('true_positive'))} / {count(item.get('false_positive'))} / {count(item.get('false_negative'))}</td>"
+                f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
                 f"<td class='muted'>{esc(item.get('source', ''))}</td>"
                 f"<td class='muted'>{configuration_label(item)}</td>"
                 "</tr>"
@@ -830,8 +831,8 @@ def _render_html_report(result: dict[str, Any]) -> str:
         sections.append(
             '<section><h2>השוואת חלוקת שורות</h2>'
             '<p class="hint">P / R / F1 מוצגים כאחוזים. העמודה האחרונה: זיהויים נכונים / עודפים / חסרים.</p>'
-            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>TP / FP / FN</th><th>מקור</th><th>תצורת מנוע ומודלים</th></tr></thead>'
-            f'<tbody>{"".join(line_rows) or "<tr><td colspan=7>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>TP / FP / FN</th><th>כיסוי</th><th>מקור</th><th>תצורת מנוע ומודלים</th></tr></thead>'
+            f'<tbody>{"".join(line_rows) or "<tr><td colspan=8>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
