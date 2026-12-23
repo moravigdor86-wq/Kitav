@@ -18,7 +18,7 @@ def test_public_package_contains_expected_sources_and_no_private_samples():
         "kitav_engine/evaluation/compare.py", "kitav_engine/evaluation/aggregate.py",
         "kitav_engine/evaluation/annotate.html", "kitav_engine/evaluation/run_hebrew_handwriting_benchmark.py",
         "docs/HEBREW_HANDWRITING_DATASETS.md", "open_reference_annotator.bat",
-        "השוואת_תוצאות.bat", "איחוד_תוצאות.bat",
+        "בדיקת_כתב_יד_עברי.bat", "השוואת_תוצאות.bat", "איחוד_תוצאות.bat",
         "test_evaluation_metrics.py", "test_evaluation_aggregate.py", "test_annotation_tool.py",
         "test_hebrew_handwriting_benchmark.py",
         "kitav_engine/segmentation_lab/hybrid.py", "kitav_engine/segmentation_lab/geometry_refine.py",
@@ -46,6 +46,14 @@ def test_hebrew_benchmark_runner_documents_access_and_keeps_reports_transcript_f
     assert "No page images, reference text, OCR text" in runner
     assert "Do not train or tune on this held-out test set." in documentation
     assert "per scan" in documentation or "per-scan" in documentation
+
+
+def test_windows_hebrew_benchmark_launcher_uses_local_heocr_and_opens_html():
+    launcher = (ROOT / "בדיקת_כתב_יד_עברי.bat").read_text(encoding="utf-8-sig")
+    assert ".venv-heocr\\Scripts\\python.exe" in launcher
+    assert "kitav_engine.evaluation.run_hebrew_handwriting_benchmark" in launcher
+    assert "results\\hebrew_handwriting_benchmark\\report.html" in launcher
+    assert "start" in launcher
 
 
 def test_archival_model_manifest_is_explicit_about_private_availability():
