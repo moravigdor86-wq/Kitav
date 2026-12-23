@@ -330,7 +330,15 @@ $("imageFile").addEventListener("change", async (event) => {
 });
 $("resultsFile").addEventListener("change", async (event) => {
   const file = event.target.files && event.target.files[0];
-  if (!file) return;
+  if (!file) {
+    expectedWidth = null;
+    expectedHeight = null;
+    $("sampleSha").value = "";
+    $("resultsMeta").textContent = "";
+    updateSaveState();
+    setStatus("דוח ההרצה הוסר. אפשר להמשיך עם SHA ידני או להשוות באמצעות הטביעה שחושבה מהתמונה.");
+    return;
+  }
   try {
     const payload = JSON.parse(await file.text());
     const sample = payload && typeof payload.sample === "object" ? payload.sample : null;
