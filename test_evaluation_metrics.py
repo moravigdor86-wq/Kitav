@@ -1367,7 +1367,7 @@ class EvaluationMetricsTests(unittest.TestCase):
                 "model_sha256": "f" * 64,
                 "line_count_supplied": 2,
                 "line_evaluation_complete": True,
-                "text_from_line_crops": "שלום\\nעולם",
+                "text_from_line_crops": "שלום\nעולם",
                 "line_reads": [
                     {"index": 1, "bbox": [0, 0, 120, 24], "text": "שלום", "status": "success"},
                     {"index": 2, "bbox": [0, 30, 120, 54], "text": "עולם", "status": "success"},
