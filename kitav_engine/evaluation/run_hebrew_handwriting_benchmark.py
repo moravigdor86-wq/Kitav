@@ -1,0 +1,295 @@
+"""Run HeOCR's bundled Hebrew handwriting line reader on the gated ivrit.ai benchmark.
+
+The dataset is downloaded only after the user has accepted its access conditions in
+Hugging Face. Images and text remain in the user's local dataset cache and memory.
+The output report contains aggregate metrics and sample indices only, never images,
+reference text, OCR text, writer demographics, or contributor identifiers.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import io
+import json
+import statistics
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+from PIL import Image
+
+from .metrics import character_error_rate, word_error_rate
+
+DEFAULT_DATASET = "ivrit-ai/hebrew-handwriting-ocr-benchmark"
+SUPPORTED_CONFIGS = ("lines", "pages")
+
+
+def _image(value: Any) -> Image.Image:
+    """Convert a Hugging Face decoded image value to a detached RGB PIL image."""
+    if isinstance(value, Image.Image):
+        return value.convert("RGB").copy()
+    if isinstance(value, dict):
+        raw = value.get("bytes")
+        if raw:
+            with Image.open(io.BytesIO(raw)) as opened:
+                return opened.convert("RGB").copy()
+        path = value.get("path")
+        if isinstance(path, str) and path:
+            with Image.open(path) as opened:
+                return opened.convert("RGB").copy()
+    raise TypeError("dataset image is not a decoded PIL image or a {bytes,path} image value")
+
+
+def _line_box_crop(page: Image.Image, line: dict[str, Any]) -> Image.Image:
+    """Crop a benchmark page line using its documented x/y/w/h coordinate contract."""
+    box = line.get("bbox")
+    if not isinstance(box, dict):
+        raise ValueError("page benchmark line is missing its bbox object")
+    values = []
+    for key in ("x", "y", "w", "h"):
+        value = box.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"line bbox {key} must be numeric")
+        values.append(float(value))
+    x, y, width, height = values
+    if width <= 0 or height <= 0:
+        raise ValueError("line bbox width and height must be positive")
+    left, top = max(0, int(x)), max(0, int(y))
+    right, bottom = min(page.width, int(x + width)), min(page.height, int(y + height))
+    if right <= left or bottom <= top:
+        raise ValueError("line bbox does not intersect the page image")
+    return page.crop((left, top, right, bottom))
+
+
+def _examples(rows: Iterable[dict[str, Any]], config: str):
+    """Yield (sample_index, line_index, image, gold_text) without retaining row metadata."""
+    sample_index = 0
+    for row in rows:
+        page_image = _image(row.get("image"))
+        if config == "lines":
+            text = row.get("text")
+            if not isinstance(text, str):
+                raise ValueError("each benchmark line must contain a string text field")
+            yield sample_index, 0, page_image, text
+            sample_index += 1
+            continue
+
+        lines = row.get("lines")
+        if not isinstance(lines, list):
+            raise ValueError("each benchmark page must contain a lines list")
+        for line_index, line in enumerate(lines):
+            if not isinstance(line, dict) or not isinstance(line.get("text"), str):
+                raise ValueError("each page line must contain a string text field")
+            crop = _line_box_crop(page_image, line)
+            yield sample_index, line_index, crop, line["text"]
+            sample_index += 1
+
+
+def _micro_summary(items: list[dict[str, Any]], *, nonblank_only: bool) -> dict[str, Any]:
+    selected = [
+        item for item in items
+        if not nonblank_only or item.get("status") == "success"
+    ]
+    cer_edits = sum(item["cer_edits"] for item in selected)
+    cer_units = sum(item["cer_reference_units"] for item in selected)
+    wer_edits = sum(item["wer_edits"] for item in selected)
+    wer_units = sum(item["wer_reference_units"] for item in selected)
+    cer_rates = [item["cer"] for item in selected if item["cer"] is not None]
+    wer_rates = [item["wer"] for item in selected if item["wer"] is not None]
+    return {
+        "sample_count": len(selected),
+        "median_cer": statistics.median(cer_rates) if cer_rates else None,
+        "micro_cer": cer_edits / cer_units if cer_units else None,
+        "cer_edits": cer_edits,
+        "cer_reference_characters": cer_units,
+        "median_wer": statistics.median(wer_rates) if wer_rates else None,
+        "micro_wer": wer_edits / wer_units if wer_units else None,
+        "wer_edits": wer_edits,
+        "wer_reference_words": wer_units,
+        "blank_outputs_excluded": nonblank_only,
+    }
+
+
+def evaluate_rows(
+    rows: Iterable[dict[str, Any]],
+    reader: Any,
+    *,
+    config: str,
+    max_samples: int | None = None,
+) -> dict[str, Any]:
+    """Evaluate line reading only; return metrics without exposing any transcript."""
+    if config not in SUPPORTED_CONFIGS:
+        raise ValueError(f"config must be one of: {', '.join(SUPPORTED_CONFIGS)}")
+    if max_samples is not None and max_samples < 1:
+        raise ValueError("max_samples must be positive")
+
+    records: list[dict[str, Any]] = []
+    read_errors: Counter[str] = Counter()
+    crop_errors: Counter[str] = Counter()
+    try:
+        examples = _examples(rows, config)
+        for sample_index, line_index, line_image, reference_text in examples:
+            if max_samples is not None and len(records) >= max_samples:
+                break
+            try:
+                prediction, confidence = reader.read(line_image)
+                if not isinstance(prediction, str):
+                    raise TypeError("line reader returned a non-string prediction")
+                confidence_value = float(confidence)
+                if not 0.0 <= confidence_value <= 1.0:
+                    confidence_value = None
+                status = "success" if prediction.strip() else "blank"
+            except Exception as exc:
+                prediction = ""
+                confidence_value = None
+                status = "error"
+                read_errors[type(exc).__name__] += 1
+
+            cer = character_error_rate(reference_text, prediction)
+            wer = word_error_rate(reference_text, prediction)
+            records.append({
+                "sample_index": sample_index,
+                "line_index": line_index,
+                "status": status,
+                "cer": cer["rate"],
+                "wer": wer["rate"],
+                "cer_edits": cer["edits"],
+                "cer_reference_units": cer["reference_units"],
+                "wer_edits": wer["edits"],
+                "wer_reference_units": wer["reference_units"],
+                "confidence": confidence_value,
+            })
+    except Exception as exc:
+        crop_errors[type(exc).__name__] += 1
+
+    nonblank = [item for item in records if item["status"] == "success"]
+    confidence_values = [
+        item["confidence"] for item in records if item["confidence"] is not None
+    ]
+    return {
+        "schema": "kitav.hebrew_handwriting_line_benchmark.v1",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "evaluation_scope": "line_recognition_on_reference_crops_only",
+        "segmentation_evaluated": False,
+        "reference_lines_seen": len(records) + sum(crop_errors.values()),
+        "lines_evaluated": len(records),
+        "successful_reads": len(nonblank),
+        "blank_outputs": sum(item["status"] == "blank" for item in records),
+        "read_errors": sum(read_errors.values()),
+        "crop_or_dataset_errors": sum(crop_errors.values()),
+        "read_error_types": dict(sorted(read_errors.items())),
+        "crop_or_dataset_error_types": dict(sorted(crop_errors.items())),
+        "mean_reader_confidence": (
+            sum(confidence_values) / len(confidence_values) if confidence_values else None
+        ),
+        "metrics_including_blank_and_failed_reads": _micro_summary(records, nonblank_only=False),
+        "metrics_excluding_blank_and_failed_reads": _micro_summary(records, nonblank_only=True),
+        "per_sample": [
+            {key: value for key, value in item.items()
+             if key not in {"cer_edits", "cer_reference_units", "wer_edits", "wer_reference_units"}}
+            for item in records
+        ],
+        "privacy": (
+            "No page images, reference text, OCR text, writer demographics, contributor IDs, "
+            "or external record identifiers are written to this report."
+        ),
+        "interpretation": (
+            "CER/WER are error rates, not accuracy percentages. Reader confidence is not calibrated "
+            "accuracy. Blank/error outputs are counted in the all-samples metrics and also reported "
+            "separately; nonblank-only metrics are supplementary and must not replace all-samples metrics."
+        ),
+    }
+
+
+def load_reader():
+    """Load and hash-check the exact HeOCR bundled line-reader assets."""
+    version = importlib.metadata.version("heocr")
+    if version != "0.4.23":
+        raise RuntimeError(f"Expected HeOCR 0.4.23 in the isolated environment; found {version}")
+    from heocr import models
+    from heocr.ocr.handwriting_lines import ALPHABET_SHA256, PRIORS_SHA256
+    from heocr.ocr.handwriting_reader import HandwritingLineReader
+
+    model = models.HANDWRITING_READER
+    model_path = models.locate(model)
+    data_dir = models.bundled_dir()
+    return HandwritingLineReader(
+        model_path,
+        data_dir / "heocr_lines_handwriting.alphabet.json",
+        data_dir / "heocr_lines_handwriting.priors.json.gz",
+        model_sha256=model.sha256,
+        alphabet_sha256=ALPHABET_SHA256,
+        priors_sha256=PRIORS_SHA256,
+    ), {
+        "package": "HeOCR",
+        "version": version,
+        "model": model.public_id,
+        "sha256": model.sha256,
+        "inference_provider": "CPUExecutionProvider",
+    }
+
+
+def load_huggingface_dataset(dataset_id: str, config: str, split: str):
+    """Load only after the user has accepted the dataset's access terms in Hugging Face."""
+    try:
+        from datasets import load_dataset
+    except ImportError as exc:
+        raise RuntimeError(
+            "Optional package 'datasets' is missing. Install it in .venv-heocr with: "
+            "python -m pip install datasets"
+        ) from exc
+    return load_dataset(dataset_id, config, split=split)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Evaluate HeOCR handwriting line recognition on an authorized local HF dataset."
+    )
+    parser.add_argument("--dataset", default=DEFAULT_DATASET)
+    parser.add_argument("--config", choices=SUPPORTED_CONFIGS, default="lines")
+    parser.add_argument("--split", default="test")
+    parser.add_argument("--max-samples", type=int, help="Optional short smoke run; omit for the full split.")
+    parser.add_argument("--fast", action="store_true", help="Use only width scale 1.0 (faster, not full model search).")
+    parser.add_argument("--output", type=Path, default=Path("results/hebrew_handwriting_benchmark/report.json"))
+    args = parser.parse_args()
+
+    if args.max_samples is not None and args.max_samples < 1:
+        parser.error("--max-samples must be positive")
+
+    dataset = load_huggingface_dataset(args.dataset, args.config, args.split)
+    reader, model_info = load_reader()
+    if args.fast:
+        reader.scales = (1.0,)
+
+    report = evaluate_rows(dataset, reader, config=args.config, max_samples=args.max_samples)
+    report["dataset"] = {
+        "id": args.dataset,
+        "config": args.config,
+        "split": args.split,
+        "dataset_fingerprint": getattr(dataset, "_fingerprint", None),
+        "access_note": "User must accept dataset terms before downloading; dataset cache remains local.",
+    }
+    report["model"] = model_info
+    report["run_options"] = {
+        "max_samples": args.max_samples,
+        "fast_single_width_scale": bool(args.fast),
+        "reader_scales": list(reader.scales),
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({
+        "report": str(args.output),
+        "dataset": report["dataset"],
+        "model": report["model"],
+        "lines_evaluated": report["lines_evaluated"],
+        "successful_reads": report["successful_reads"],
+        "blank_outputs": report["blank_outputs"],
+        "read_errors": report["read_errors"],
+        "metrics_including_blank_and_failed_reads": report["metrics_including_blank_and_failed_reads"],
+    }, ensure_ascii=False, indent=2))
+    return 0 if report["lines_evaluated"] > 0 and report["crop_or_dataset_errors"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
