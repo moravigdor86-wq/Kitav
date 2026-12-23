@@ -689,6 +689,66 @@ class EvaluationMetricsTests(unittest.TestCase):
             self.assertEqual(response["html_report"], str(html_path.resolve()))
             self.assertEqual(response["report"], str(json_path.resolve()))
 
+    def test_html_report_shows_engine_fingerprints_and_partial_line_status(self):
+        reference = {
+            "text": "ברוך\nהבא",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "text": "ברוך"},
+                {"bbox": [0, 30, 100, 50], "text": "הבא"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "version": "0.4.22",
+                "model_inventory": {
+                    "handwriting_line_reader": {
+                        "status": "verified",
+                        "sha256": "a" * 64,
+                        "expected_sha256": "a" * 64,
+                    },
+                },
+                "line_count_detected": 2,
+                "line_count_supplied": 1,
+                "line_evaluation_complete": False,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
+                ],
+                "text_from_line_crops": "ברוך",
+            },
+        }
+        result = {
+            "multi_engine_benchmark": _benchmark_all_engines(
+                reference, engines, iou_threshold=0.5, ignore_whitespace=False,
+                project_version="0.4.5",
+            ),
+        }
+        page = _render_html_report(result)
+
+        self.assertIn("0.4.22", page)
+        self.assertIn("handwriting_line_reader", page)
+        self.assertIn("partial_not_comparable", page)
+        self.assertIn("חלקי", page)
+
+        from html.parser import HTMLParser
+
+        class CellValidator(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.open_cells = 0
+                self.closed_cells = 0
+
+            def handle_starttag(self, tag, attrs):
+                if tag in {"td", "th"}:
+                    self.open_cells += 1
+
+            def handle_endtag(self, tag):
+                if tag in {"td", "th"}:
+                    self.closed_cells += 1
+
+        validator = CellValidator()
+        validator.feed(page)
+        self.assertEqual(validator.open_cells, validator.closed_cells)
+
     def test_html_report_does_not_call_missing_line_metrics_zero(self):
         page = _render_html_report({
             "text": {
