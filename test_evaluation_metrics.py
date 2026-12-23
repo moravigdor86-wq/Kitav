@@ -93,6 +93,41 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(result["automatic_selection"]["selected_line_detection_result"], "kitav_hybrid")
         self.assertTrue(result["reference"]["human_verified"])
 
+    def test_partial_segmentation_is_visible_but_excluded_from_ranking(self):
+        reference = {
+            "text": "ראשון\nשני",
+            "lines": [
+                {"bbox": [0, 0, 100, 20]},
+                {"bbox": [0, 30, 100, 50]},
+            ],
+        }
+        engines = {
+            "kitav_hybrid_segmentation": {
+                "status": "error",
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20]},
+                ],
+            },
+            "kitav_local_segmentation": {
+                "status": "success",
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20]},
+                    {"bbox": [0, 30, 100, 50]},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        self.assertFalse(result["line_detection_engines"]["kitav_hybrid"]["coverage_complete"])
+        self.assertEqual(result["line_detection_engines"]["kitav_hybrid"]["f1"], 2 / 3)
+        self.assertTrue(result["line_detection_engines"]["kitav_local"]["coverage_complete"])
+        self.assertEqual(result["rankings"]["line_detection_by_highest_f1"], ["kitav_local"])
+        page = _render_html_report({"multi_engine_benchmark": result})
+        self.assertIn("חלקי", page)
+        self.assertIn("מלא", page)
+
     def test_benchmark_records_engine_versions_and_model_fingerprints(self):
         reference = {"text": "ברוך", "lines": [{"bbox": [0, 0, 100, 20]}]}
         engines = {
