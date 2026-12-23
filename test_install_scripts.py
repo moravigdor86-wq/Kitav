@@ -77,6 +77,19 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('set "REPORTS=%*"', aggregate)
         self.assertIn('quotation marks around every path', aggregate)
 
+    def test_stage1_heocr_launcher_runs_full_page_and_all_lines(self):
+        script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn(".venv-heocr\\Scripts\\python.exe",script)
+        self.assertIn("heocr_worker.py",script)
+        self.assertIn("'--max-lines', '0'",script)
+        self.assertIn("stage1_summary.json",script)
+        self.assertIn("whole_page.txt",script)
+        self.assertIn("line_text.txt",script)
+        self.assertIn("No human-verified transcription",script)
+        self.assertNotIn("r4d_worker.py",script)
+        launcher=(ROOT/'בדיקת_HeOCR_שלב_1.bat').read_text(encoding='utf-8')
+        self.assertIn('scripts\\run_heocr_stage1.ps1',launcher)
+
     def test_wsl_installer_pins_kraken_and_engine(self):
         script=(ROOT/'scripts'/'install_kraken_wsl.sh').read_text(encoding='utf-8')
         self.assertIn("kraken==7.0.2",script)
