@@ -683,6 +683,7 @@ def _benchmark_all_engines(
             key for key, value in line_results.items()
             if value.get("coverage_complete") is True
             and value.get("reading_order", {}).get("accuracy") is not None
+            and value.get("reading_order", {}).get("matched_lines") == len(reference_lines)
         ),
         key=lambda key: -line_results[key]["reading_order"]["accuracy"],
     )
