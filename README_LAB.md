@@ -8,7 +8,7 @@ The public repository intentionally excludes personal letters, OCR transcripts, 
 
 ## Run tests
 
-Requires 64-bit Python 3.13:
+Local tests support 64-bit Python 3.13 or 3.14:
 
 ```bash
 python -m venv .venv
