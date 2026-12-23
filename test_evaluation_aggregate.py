@@ -224,6 +224,43 @@ class AggregateEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same source image appears"):
             aggregate_reports([first, second])
 
+    def test_reading_order_is_micro_averaged_and_ranked_separately(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+        ]
+        reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "concordant_pairs": 3, "discordant_pairs": 0,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 3,
+        }
+        reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "concordant_pairs": 1, "discordant_pairs": 2,
+            "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 3,
+        }
+
+        result = aggregate_reports(reports, ["page_a", "page_b"])
+        order = result["line_detection_engines"]["kitav_local"]["reading_order"]
+        self.assertEqual(order["concordant_pairs"], 4)
+        self.assertEqual(order["discordant_pairs"], 2)
+        self.assertAlmostEqual(order["accuracy"], 2 / 3)
+        self.assertEqual(
+            result["rankings"]["reading_order_by_highest_accuracy"],
+            ["kitav_local"],
+        )
+        page = render_aggregate_html(result)
+        self.assertIn("סדר קריאה", page)
+        self.assertIn("66.67%", page)
+
     def test_partial_segmentation_pages_remain_visible_but_are_not_aggregated_or_ranked(self):
         reports = [
             _report(
