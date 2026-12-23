@@ -36,7 +36,7 @@ try {
 
   $Wheel = Join-Path $Root 'downloads\heocr-0.4.23-py3-none-any.whl'
   New-Item -ItemType Directory -Force -Path (Split-Path $Wheel) | Out-Null
-  & $BasePy 'kitav_engine\download_heocr.py' --url 'https://files.pythonhosted.org/packages/50/27/eac4a94f7df5a9100c8c1f09594eff0ee475b03f72724b9afb02010aa408f8/heocr-0.4.23-py3-none-any.whl' --output $Wheel --sha256 '8b904cd830576dd9b13540e0e820bd587fd2f42fc509483148a43578a02928ed' --attempts 6 --retry-delay 8
+  & $BasePy 'kitav_engine\download_heocr.py' --url 'https://files.pythonhosted.org/packages/50/27/eac4a94f7df5a9108c1f09594eff0ee475b03f72724b9afb02010aa408f8/heocr-0.4.23-py3-none-any.whl' --output $Wheel --sha256 '8b904cd830576dd9b13540e0e820bd587fd2f42fc509483148a43578a02928ed' --attempts 6 --retry-delay 8
   if ($LASTEXITCODE -ne 0) { throw 'הורדת HeOCR נכשלה. קובץ חלקי נשמר, וניתן להפעיל שוב כדי להמשיך.' }
 
   # Install from the SHA-256-verified official wheel. OpenCV is required by
