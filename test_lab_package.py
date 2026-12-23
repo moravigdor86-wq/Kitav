@@ -50,3 +50,10 @@ def test_public_kraken_manifest_has_licence_and_hash_metadata():
     for item in manifest["models"]:
         assert item["license"]
         assert len(item["sha256"]) == 64
+
+
+def test_windows_lab_installer_accepts_python_314_first():
+    installer = (ROOT / "scripts" / "install_lab.ps1").read_text(encoding="utf-8-sig")
+    assert "foreach ($v in @('3.14','3.13','3.12','3.11'))" in installer
+    assert "$v[0] -in @('3.14','3.13','3.12','3.11')" in installer
+    assert "בגרסה 3.11–3.14" in installer
