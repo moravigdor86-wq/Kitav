@@ -205,10 +205,8 @@ class HeOCRWorkerTests(unittest.TestCase):
 
             self.assertEqual(result["r4d_line_reads"][0]["status"], "error")
             self.assertEqual(result["r4d_line_reads"][1]["status"], "success")
-            self.assertEqual(
-                result["r4d_line_text"].splitlines(),
-                ["", "טקסט בדיקה"],
-            )
+            r4d_text = (root / "out" / "r4d_line_text.txt").read_text(encoding="utf-8")
+            self.assertEqual(r4d_text.splitlines(), ["", "טקסט בדיקה"])
 
     def test_max_lines_limit_is_respected(self):
         with tempfile.TemporaryDirectory() as tmp:
