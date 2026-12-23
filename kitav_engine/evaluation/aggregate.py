@@ -184,13 +184,16 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         if len(thresholds) != 1:
             raise ValueError(f"line IoU threshold differs between reports for engine {key}")
         threshold = next(iter(thresholds))
+        full = [item for item in items if item.get("coverage_complete", True) is True]
         line_results[key] = {
             "source": items[0].get("source"),
             "engine_metadata": items[0].get("engine_metadata"),
             "pages_present": len(items),
             "pages_expected": len(verified_benchmarks),
+            "pages_full_coverage": len(full),
+            "pages_partial": len(items) - len(full),
             "pages_missing": max(0, len(verified_benchmarks) - len(items)),
-            **_line_detection_summary(items, threshold),
+            **_line_detection_summary(full, threshold),
         }
 
     ocr_line_results: dict[str, Any] = {}
@@ -250,7 +253,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
     line_ranking = sorted(
         (
             key for key, value in line_results.items()
-            if value["pages_present"] == len(verified_benchmarks)
+            if value["pages_full_coverage"] == len(verified_benchmarks)
             and len(verified_benchmarks) > 0
         ),
         key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
