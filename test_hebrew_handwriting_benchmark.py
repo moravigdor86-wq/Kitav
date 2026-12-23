@@ -283,5 +283,83 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
             self.assertIn("CC-BY-NC-SA-4.0", html_path.read_text(encoding="utf-8"))
 
 
+
+    def test_both_mode_uses_identical_samples_and_writes_a_private_side_by_side_report(self):
+        rows = [
+            {"image": Image.new("RGB", (40, 18), (30, 30, 30)), "text": "שלום"},
+            {"image": Image.new("RGB", (40, 18), (60, 60, 60)), "text": "בית"},
+        ]
+
+        class FakeNCRuntime:
+            def __init__(self):
+                self.tta = 3
+
+        class FakeNCReader:
+            licence = "CC-BY-NC-SA-4.0"
+
+            def __init__(self):
+                self.reader = FakeNCRuntime()
+
+            def read(self, image):
+                marker = image.getpixel((0, 0))[0]
+                if marker == 30:
+                    return "שלום", 0.94
+                if marker == 60:
+                    return "בית", 0.92
+                return "", 0.0
+
+        apache_info = {
+            "package": "HeOCR", "version": "0.4.23",
+            "model": "heocr-reader-handwriting v1.2",
+            "reader_kind": "apache", "licence": "Apache-2.0",
+            "sha256": "a" * 64, "inference_provider": "CPUExecutionProvider",
+        }
+        nc_info = {
+            "package": "HeOCR", "version": "0.4.23",
+            "model": "heocr-reader-handwriting-nc v1.2",
+            "reader_kind": "nc", "licence": "CC-BY-NC-SA-4.0",
+            "sha256": "b" * 64, "inference_provider": "CPUExecutionProvider",
+        }
+        nc_reader = FakeNCReader()
+
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "paired" / "comparison.json"
+            html_path = output.with_suffix(".html")
+            with patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_huggingface_dataset",
+                return_value=rows,
+            ) as load_data, patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_reader",
+                side_effect=[(FakeReader(), apache_info), (nc_reader, nc_info)],
+            ) as load_model, redirect_stdout(io.StringIO()):
+                exit_code = main([
+                    "--reader", "both", "--fast", "--config", "lines",
+                    "--output", str(output),
+                ])
+
+            self.assertEqual(exit_code, 0)
+            load_data.assert_called_once()
+            self.assertEqual(
+                [call.args[0] for call in load_model.call_args_list],
+                ["apache", "nc"],
+            )
+            self.assertEqual(nc_reader.reader.tta, 1)
+            report = __import__("json").loads(output.read_text(encoding="utf-8"))
+            self.assertTrue(report["comparison"]["same_samples_verified"])
+            self.assertEqual(report["comparison"]["sample_count"], 2)
+            self.assertEqual(report["comparison"]["cer_per_sample"]["nc_better"], 1)
+            self.assertEqual(report["comparison"]["cer_per_sample"]["tie"], 1)
+            self.assertEqual(report["readers"]["apache"]["lines_evaluated"], 2)
+            self.assertEqual(report["readers"]["nc"]["lines_evaluated"], 2)
+            self.assertEqual(report["run_options"]["reader"], "both")
+            serialized = output.read_text(encoding="utf-8")
+            self.assertNotIn('"שלום"', serialized)
+            self.assertNotIn('"בית"', serialized)
+            html_report = html_path.read_text(encoding="utf-8")
+            self.assertIn("CC-BY-NC-SA-4.0", html_report)
+            self.assertIn("CER מיקרו", html_report)
+            self.assertNotIn("שלום", html_report)
+            self.assertNotIn("בית", html_report)
+
 if __name__ == "__main__":
     unittest.main()

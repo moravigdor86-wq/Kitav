@@ -355,6 +355,226 @@ th{{background:#f8fafc;position:sticky;top:0}}
     output_path.write_text(body, encoding="utf-8")
 
 
+
+
+def build_reader_comparison_report(
+    rows: list[dict[str, Any]],
+    apache_reader: Any,
+    apache_info: dict[str, Any],
+    nc_reader: Any,
+    nc_info: dict[str, Any],
+    *,
+    dataset_info: dict[str, Any],
+    config: str,
+    max_samples: int | None,
+    fast: bool,
+) -> dict[str, Any]:
+    """Run both readers on the exact same materialized examples and compare metrics only."""
+    materialized_rows = list(rows)
+    reports: dict[str, dict[str, Any]] = {}
+    run_settings: dict[str, dict[str, Any]] = {}
+    for kind, reader, model_info in (
+        ("apache", apache_reader, apache_info),
+        ("nc", nc_reader, nc_info),
+    ):
+        reports[kind] = evaluate_rows(
+            materialized_rows, reader, config=config, max_samples=max_samples
+        )
+        reports[kind]["model"] = model_info
+        run_settings[kind] = reader_run_settings(reader, kind)
+
+    apache_samples = {
+        (item["sample_index"], item["line_index"]): item
+        for item in reports["apache"]["per_sample"]
+    }
+    nc_samples = {
+        (item["sample_index"], item["line_index"]): item
+        for item in reports["nc"]["per_sample"]
+    }
+    if apache_samples.keys() != nc_samples.keys():
+        raise RuntimeError("Reader comparison did not evaluate the same reference samples")
+
+    per_sample = []
+    cer_wins = {"nc_better": 0, "tie": 0, "apache_better": 0, "undefined": 0}
+    wer_wins = {"nc_better": 0, "tie": 0, "apache_better": 0, "undefined": 0}
+    for key in sorted(apache_samples):
+        left, right = apache_samples[key], nc_samples[key]
+        per_sample.append({
+            "sample_index": key[0],
+            "line_index": key[1],
+            "apache_status": left["status"],
+            "nc_status": right["status"],
+            "apache_cer": left["cer"],
+            "nc_cer": right["cer"],
+            "apache_wer": left["wer"],
+            "nc_wer": right["wer"],
+            "apache_word_coverage": left["word_coverage"],
+            "nc_word_coverage": right["word_coverage"],
+        })
+        for metric, counts in (("cer", cer_wins), ("wer", wer_wins)):
+            a, n = left[metric], right[metric]
+            if a is None or n is None:
+                counts["undefined"] += 1
+            elif n < a - 1e-12:
+                counts["nc_better"] += 1
+            elif a < n - 1e-12:
+                counts["apache_better"] += 1
+            else:
+                counts["tie"] += 1
+
+    def delta(section: str, metric: str) -> float | None:
+        a = reports["apache"][section].get(metric)
+        n = reports["nc"][section].get(metric)
+        return None if a is None or n is None else float(n) - float(a)
+
+    metric_deltas = {
+        "including_blank_and_failed_reads": {
+            "micro_cer_delta_nc_minus_apache": delta("metrics_including_blank_and_failed_reads", "micro_cer"),
+            "micro_wer_delta_nc_minus_apache": delta("metrics_including_blank_and_failed_reads", "micro_wer"),
+            "micro_word_coverage_delta_nc_minus_apache": delta("metrics_including_blank_and_failed_reads", "micro_word_coverage"),
+        },
+        "excluding_blank_and_failed_reads": {
+            "micro_cer_delta_nc_minus_apache": delta("metrics_excluding_blank_and_failed_reads", "micro_cer"),
+            "micro_wer_delta_nc_minus_apache": delta("metrics_excluding_blank_and_failed_reads", "micro_wer"),
+            "micro_word_coverage_delta_nc_minus_apache": delta("metrics_excluding_blank_and_failed_reads", "micro_word_coverage"),
+        },
+    }
+    return {
+        "schema": "kitav.hebrew_handwriting_reader_comparison.v1",
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "dataset": dataset_info,
+        "evaluation_scope": "paired_line_recognition_on_identical_reference_samples",
+        "segmentation_evaluated": False,
+        "readers": {
+            kind: {
+                "model": reports[kind]["model"],
+                "run_options": run_settings[kind],
+                "lines_evaluated": reports[kind]["lines_evaluated"],
+                "successful_reads": reports[kind]["successful_reads"],
+                "blank_outputs": reports[kind]["blank_outputs"],
+                "read_errors": reports[kind]["read_errors"],
+                "crop_or_dataset_errors": reports[kind]["crop_or_dataset_errors"],
+                "metrics_including_blank_and_failed_reads": reports[kind]["metrics_including_blank_and_failed_reads"],
+                "metrics_excluding_blank_and_failed_reads": reports[kind]["metrics_excluding_blank_and_failed_reads"],
+            }
+            for kind in ("apache", "nc")
+        },
+        "comparison": {
+            "sample_count": len(per_sample),
+            "same_samples_verified": True,
+            "cer_per_sample": cer_wins,
+            "wer_per_sample": wer_wins,
+            "metric_deltas": metric_deltas,
+            "interpretation": {
+                "cer_wer_delta": "negative means NC had a lower error rate; positive means Apache had a lower error rate",
+                "word_coverage_delta": "positive means NC had higher word coverage; negative means Apache had higher word coverage",
+                "confidence": "reader confidence is not calibrated accuracy",
+            },
+        },
+        "run_options": {
+            "reader": "both",
+            "max_samples": max_samples,
+            "fast_single_width_scale": bool(fast),
+            "readers": run_settings,
+        },
+        "per_sample_comparison": per_sample,
+        "privacy": (
+            "No page images, reference text, OCR text, writer demographics, contributor IDs, "
+            "or external record identifiers are written to this report."
+        ),
+    }
+
+
+def write_reader_comparison_html(report: dict[str, Any], output_path: Path) -> None:
+    """Write a local side-by-side dashboard without source or OCR transcripts."""
+    def pct(value: Any) -> str:
+        return "—" if value is None else f"{float(value) * 100:.2f}%"
+
+    def delta_pct(value: Any) -> str:
+        return "—" if value is None else f"{float(value) * 100:+.2f} נק׳ אחוז"
+
+    readers = report.get("readers", {})
+    apache = readers.get("apache", {})
+    nc = readers.get("nc", {})
+    comparison = report.get("comparison", {})
+    all_apache = apache.get("metrics_including_blank_and_failed_reads", {})
+    all_nc = nc.get("metrics_including_blank_and_failed_reads", {})
+    deltas = comparison.get("metric_deltas", {}).get("including_blank_and_failed_reads", {})
+    per_rows = []
+    for item in report.get("per_sample_comparison", []):
+        per_rows.append(
+            "<tr>"
+            f"<td>{int(item.get('sample_index', 0)) + 1}</td>"
+            f"<td>{int(item.get('line_index', 0)) + 1}</td>"
+            f"<td>{html.escape(str(item.get('apache_status', '')))}</td>"
+            f"<td>{html.escape(str(item.get('nc_status', '')))}</td>"
+            f"<td>{pct(item.get('apache_cer'))}</td>"
+            f"<td>{pct(item.get('nc_cer'))}</td>"
+            f"<td>{pct(item.get('apache_wer'))}</td>"
+            f"<td>{pct(item.get('nc_wer'))}</td>"
+            "</tr>"
+        )
+
+    def model_label(info: dict[str, Any]) -> str:
+        model = html.escape(str(info.get("model", "")))
+        licence = html.escape(str(info.get("licence", "לא צוין")))
+        return f"{model}<br><span class='muted'>רישיון: {licence}</span>"
+
+    dataset = report.get("dataset", {})
+    body = f"""<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>השוואת קוראי כתב יד עברי — KITAV</title>
+<style>
+body{{font-family:Arial,sans-serif;background:#f3f5f8;color:#182230;margin:0;padding:22px;line-height:1.6}}
+main{{max-width:1200px;margin:auto}}
+section{{background:#fff;border:1px solid #dce2e9;border-radius:12px;padding:16px;margin:12px 0}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}}
+.card{{background:#f8fafc;border:1px solid #e4e8ee;border-radius:9px;padding:12px}}
+.value{{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}}
+.muted{{color:#647184;font-size:12px}}
+table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
+th,td{{border-bottom:1px solid #e5e9ef;padding:8px;text-align:right}}
+th{{background:#f8fafc;position:sticky;top:0}}
+.wrap{{overflow:auto;max-height:620px}}
+</style>
+</head>
+<body><main>
+<h1>השוואת זיהוי כתב יד עברי — KITAV</h1>
+<p class="muted">נוצר: {html.escape(str(report.get('created_utc', '')))} · מאגר: {html.escape(str(dataset.get('id', '')))} · תצורה: {html.escape(str(dataset.get('config', '')))} · דוגמאות: {comparison.get('sample_count', 0)}</p>
+<section><h2>הקוראים שנבדקו</h2>
+<table><thead><tr><th>קורא</th><th>זיהוי</th><th>שורות</th><th>הצלחות</th><th>ריקות</th><th>שגיאות קריאה</th><th>שגיאות נתונים/חיתוך</th></tr></thead><tbody>
+<tr><td>Apache</td><td>{model_label(apache.get('model', {}))}</td><td>{apache.get('lines_evaluated', 0)}</td><td>{apache.get('successful_reads', 0)}</td><td>{apache.get('blank_outputs', 0)}</td><td>{apache.get('read_errors', 0)}</td><td>{apache.get('crop_or_dataset_errors', 0)}</td></tr>
+<tr><td>NC</td><td>{model_label(nc.get('model', {}))}</td><td>{nc.get('lines_evaluated', 0)}</td><td>{nc.get('successful_reads', 0)}</td><td>{nc.get('blank_outputs', 0)}</td><td>{nc.get('read_errors', 0)}</td><td>{nc.get('crop_or_dataset_errors', 0)}</td></tr>
+</tbody></table></section>
+<section><h2>מדדי כלל הדוגמאות — כולל שורות ריקות ושגיאות</h2>
+<table><thead><tr><th>מדד</th><th>Apache</th><th>NC</th><th>הפרש NC פחות Apache</th></tr></thead><tbody>
+<tr><td>CER מיקרו</td><td>{pct(all_apache.get('micro_cer'))}</td><td>{pct(all_nc.get('micro_cer'))}</td><td>{delta_pct(deltas.get('micro_cer_delta_nc_minus_apache'))}</td></tr>
+<tr><td>WER מיקרו</td><td>{pct(all_apache.get('micro_wer'))}</td><td>{pct(all_nc.get('micro_wer'))}</td><td>{delta_pct(deltas.get('micro_wer_delta_nc_minus_apache'))}</td></tr>
+<tr><td>כיסוי מילים</td><td>{pct(all_apache.get('micro_word_coverage'))}</td><td>{pct(all_nc.get('micro_word_coverage'))}</td><td>{delta_pct(deltas.get('micro_word_coverage_delta_nc_minus_apache'))}</td></tr>
+</tbody></table>
+<p class="muted">CER ו-WER נמוכים יותר טובים. כיסוי מילים גבוה יותר טוב. בהפרשי CER/WER, מספר שלילי מעדיף את NC; בהפרש כיסוי מילים, מספר חיובי מעדיף את NC.</p></section>
+<section><h2>השוואה לפי שורה</h2>
+<div class="grid">
+<div class="card"><div class="muted">NC עם CER נמוך יותר</div><div class="value">{comparison.get('cer_per_sample', {}).get('nc_better', 0)}</div></div>
+<div class="card"><div class="muted">תיקו ב-CER</div><div class="value">{comparison.get('cer_per_sample', {}).get('tie', 0)}</div></div>
+<div class="card"><div class="muted">Apache עם CER נמוך יותר</div><div class="value">{comparison.get('cer_per_sample', {}).get('apache_better', 0)}</div></div>
+</div>
+<div class="wrap"><table><thead><tr><th>דגימה</th><th>שורה</th><th>Apache מצב</th><th>NC מצב</th><th>Apache CER</th><th>NC CER</th><th>Apache WER</th><th>NC WER</th></tr></thead>
+<tbody>{''.join(per_rows) or '<tr><td colspan="8">לא נמצאו דוגמאות להשוואה</td></tr>'}</tbody></table></div></section>
+<section><h2>גבולות הבדיקה</h2>
+<p>שני הקוראים קיבלו את אותן תמונות ייחוס ואת אותן תיבות חיתוך. הבדיקה מודדת זיהוי שורות, לא חלוקה אוטומטית של עמוד.</p>
+<p>הדוח אינו כולל תמונות, תמלולי אמת, פלטי OCR, פרטי כותבים או מזהי תורמים.</p>
+<p>קורא NC כפוף לרישיון CC-BY-NC-SA-4.0 ואינו מיועד לשימוש מסחרי.</p>
+<p class="muted">ביטחון פנימי של מודל אינו הסתברות מכוילת לדיוק.</p>
+</section>
+</main></body></html>"""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(body, encoding="utf-8")
+
+
 def load_reader(reader_kind: str = "apache"):
     """Load one explicit, checksum-verified HeOCR line reader.
 
@@ -461,8 +681,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", choices=SUPPORTED_CONFIGS, default="lines")
     parser.add_argument("--split", default="test")
     parser.add_argument(
-        "--reader", choices=("apache", "nc"), default="apache",
-        help="apache: bundled HeOCR reader (default); nc: separately downloaded non-commercial reader (CC-BY-NC-SA-4.0).",
+        "--reader", choices=("apache", "nc", "both"), default="apache",
+        help="apache: bundled default; nc: optional non-commercial reader; both: paired comparison on identical samples.",
     )
     parser.add_argument("--max-samples", type=int, help="Optional short smoke run; omit for the full split.")
     parser.add_argument("--fast", action="store_true", help="Use only width scale 1.0 (faster, not full model search).")
@@ -472,6 +692,48 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.max_samples is not None and args.max_samples < 1:
         parser.error("--max-samples must be positive")
+
+    if args.reader == "both":
+        # Load both models before fetching the gated dataset, so a missing NC
+        # model does not cause an unnecessary dataset download.
+        apache_reader, apache_info = load_reader("apache")
+        nc_reader, nc_info = load_reader("nc")
+        if args.fast:
+            configure_fast_reader(apache_reader, "apache")
+            configure_fast_reader(nc_reader, "nc")
+
+        dataset = load_huggingface_dataset(args.dataset, args.config, args.split)
+        # Materialize the small benchmark once: both readers receive the exact
+        # same rows, order, crops and gold references.
+        rows = list(dataset)
+        dataset_info = {
+            "id": args.dataset,
+            "config": args.config,
+            "split": args.split,
+            "dataset_fingerprint": getattr(dataset, "_fingerprint", None),
+            "access_note": "User must accept dataset terms before downloading; dataset cache remains local.",
+        }
+        report = build_reader_comparison_report(
+            rows, apache_reader, apache_info, nc_reader, nc_info,
+            dataset_info=dataset_info, config=args.config,
+            max_samples=args.max_samples, fast=args.fast,
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        html_path = args.output.with_suffix(".html")
+        write_reader_comparison_html(report, html_path)
+        print(json.dumps({
+            "report": str(args.output),
+            "report_html": str(html_path),
+            "dataset": report["dataset"],
+            "readers": report["readers"],
+            "comparison": report["comparison"],
+        }, ensure_ascii=False, indent=2))
+        exit_code = 0 if report["comparison"]["sample_count"] > 0 else 1
+        if args.open_report and exit_code == 0:
+            import webbrowser
+            webbrowser.open(html_path.resolve().as_uri())
+        return exit_code
 
     dataset = load_huggingface_dataset(args.dataset, args.config, args.split)
     reader, model_info = load_reader(args.reader)

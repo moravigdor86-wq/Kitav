@@ -86,8 +86,14 @@ CER/WER/F1 אינם מוצגים ללא תמלול אמת וסימון שורו�
 3. .venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --config lines --split test
 
 ב-Windows אפשר להפעיל בלחיצה כפולה את בדיקת_כתב_יד_עברי.bat; ברירת המחדל היא הרצת lines מלאה ופתיחת דוח HTML. אפשר להעביר פרמטרים לקובץ, למשל --config pages. לבדיקה קצרה הוסף --max-samples 10 --fast. הרצה מלאה משתמשת בשלוש סקאלות הרוחב של המפענח. הדוח מכיל מדדים ומספרי דגימות בלבד, בלי תמונות ובלי תמלולים. המדדים כוללים CER/WER חציוניים ומיקרו וכן כיסוי מילים לפי חפיפה רב-קבוצתית של מילות הייחוס. לצורך השוואה בסגנון המאגר, המדדים הראשיים מחושבים משורות שנקראו ולא כוללים פלטים ריקים או שגיאות; מספרם מוצג בנפרד. נוסף גם מדד כלל הדגימות שמעניש כל פלט ריק או כשל. כיסוי מילים גבוה יותר טוב, ושיעור שגיאה CER/WER נמוך יותר טוב. בדיקת lines מודדת קריאת שורות חתוכות מראש ואינה מודדת חלוקת שורות. בדיקת pages משתמשת בתיבות השורות המאומתות ואינה מודדת חלוקה אוטומטית.
+הרצה זוגית
+-----------
+לאחר הורדת קורא NC, הפעל `--reader both` כדי להשוות באותה הרצה את Apache ואת NC על אותן שורות בדיוק:
+`.venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --reader both --config lines --split test --output results\hebrew_handwriting_benchmark\paired.json`
+הכלי טוען את המאגר פעם אחת, מעביר את אותן דוגמאות לשני הקוראים ומפיק JSON ו-HTML משותפים. הדוח משווה CER/WER, כיסוי מילים, שורות ריקות, שגיאות וניצחונות לפי שורה, ללא תמלולים או תמונות. לבדיקת התאימות המהירה השתמש ב-`--fast`; להשוואת דיוק מלאה הסר אותו.
+
 אפשר להשוות גם קורא אופציונלי נוסף: `--reader nc`. הוא מבוסס Mishkefet ונושא רישיון CC-BY-NC-SA-4.0 לשימוש לא-מסחרי בלבד. יש להוריד אותו במפורש: `.venv-heocr\Scripts\heocr.exe --download-model heocr-reader-handwriting-nc`. לאחר מכן הרץ עם `--reader nc --output results\hebrew_handwriting_benchmark\nc.json`. ברירת המחדל `--reader apache` נשארת ללא שינוי; דוח ההרצה מציין את הקורא, הרישיון וטביעות SHA-256 של הקבצים. אין להעלות משקולות מודל למאגר הציבורי, ואין להשתמש בקורא NC לעבודה מסחרית.
 
 גרסה
 ----
-Kitav Lab 0.4.13 — explicit non-commercial handwriting reader comparison.
+Kitav Lab 0.4.14 — paired A/B handwriting reader benchmark.

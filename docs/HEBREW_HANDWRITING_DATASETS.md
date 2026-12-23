@@ -68,12 +68,21 @@ Then run the same held-out benchmark with a separate output path:
 .venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --reader nc --config lines --split test --output results\hebrew_handwriting_benchmark\nc.json
 ~~~
 
-The existing default remains --reader apache; run it separately with a different
-output path for an A/B comparison. Add --fast only for a quick smoke run: for the
-NC reader it reduces three inference scales to one. The JSON and HTML reports
-record the reader kind, exact model name, licence and SHA-256 hashes of every
-model file. The non-commercial model is never silently substituted for Apache.
-Do not combine results from different readers into one model ranking.
+For a paired A/B run on precisely the same dataset rows and in the same order,
+use --reader both:
+
+~~~powershell
+.venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --reader both --config lines --split test --output results\hebrew_handwriting_benchmark\paired.json
+~~~
+
+The runner loads the dataset once, materializes its rows once, and sends those
+same images, crops and references to both readers. It checks that the resulting
+sample indexes match. The single JSON/HTML report compares each reader side by
+side, includes CER/WER and word coverage with blank/error penalties, and counts
+per-line wins/ties. It contains no transcripts or images. Both readers are loaded
+before the gated dataset, so a missing NC model fails early without fetching the
+dataset. Add --fast only for a compatibility smoke run; the NC reader then uses
+one TTA view rather than three. Full A/B results should omit --fast.
 
 The output JSON includes metrics, engine/model hashes, and sample positions only.
 It does not include image data, gold text, OCR text, writer data, or volunteer
