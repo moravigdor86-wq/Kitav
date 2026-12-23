@@ -68,6 +68,20 @@ def _coverage_counts(items: list[dict[str, Any]], expected_pages: int) -> dict[s
 
 
 def _line_detection_summary(items: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
+    if not items:
+        return {
+            "iou_threshold": threshold,
+            "true_positive": 0,
+            "false_positive": 0,
+            "false_negative": 0,
+            "reference_lines": 0,
+            "predicted_lines": 0,
+            "precision": None,
+            "recall": None,
+            "f1": None,
+            "status": "not_available_no_complete_pages",
+            "aggregation": "micro_average_sum_tp_fp_fn_then_recompute_precision_recall_f1",
+        }
     tp = sum(int(item.get("true_positive", 0)) for item in items)
     fp = sum(int(item.get("false_positive", 0)) for item in items)
     fn = sum(int(item.get("false_negative", 0)) for item in items)
@@ -372,6 +386,9 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
             return "לא תועד"
         return esc(json.dumps(metadata, ensure_ascii=False, sort_keys=True))
 
+    def percentage(value: Any) -> str:
+        return f"{float(value) * 100:.2f}%" if isinstance(value, (int, float)) else "לא זמין"
+
     ocr_rows = []
     for key, item in result.get("ocr_engines", {}).items():
         ocr_rows.append(
@@ -388,8 +405,8 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
             if order.get("accuracy") is not None else "לא זמין"
         )
         line_rows.append(
-            f"<tr><td>{esc(key)}</td><td>{item['precision'] * 100:.2f}%</td>"
-            f"<td>{item['recall'] * 100:.2f}%</td><td>{item['f1'] * 100:.2f}%</td>"
+            f"<tr><td>{esc(key)}</td><td>{percentage(item.get('precision'))}</td>"
+            f"<td>{percentage(item.get('recall'))}</td><td>{percentage(item.get('f1'))}</td>"
             f"<td>{esc(order_cell)}</td>"
             f"<td>{item['true_positive']} / {item['false_positive']} / {item['false_negative']}</td>"
             f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_expected', 0)}; חלקיים: {item.get('pages_partial', 0)}; חסרים: {item.get('pages_missing', 0)}</td>"
