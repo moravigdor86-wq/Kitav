@@ -241,6 +241,11 @@ class AggregateEvaluationTests(unittest.TestCase):
                 heocr_line_edits=0, heocr_line_units=100,
             ),
         ]
+        for report in reports:
+            detection = report["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]
+            detection["coverage_complete"] = True
+            detection["reference_lines"] = 10
+
         reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
             "concordant_pairs": 3, "discordant_pairs": 0,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 3,
@@ -255,6 +260,8 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(order["concordant_pairs"], 4)
         self.assertEqual(order["discordant_pairs"], 2)
         self.assertAlmostEqual(order["accuracy"], 2 / 3)
+        self.assertEqual(order["pages_eligible_for_order"], 2)
+        self.assertEqual(order["pages_with_order_pairs"], 2)
         self.assertEqual(
             result["rankings"]["reading_order_by_highest_accuracy"],
             ["kitav_local"],
