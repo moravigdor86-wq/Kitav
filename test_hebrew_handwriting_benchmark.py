@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw
 
-from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows, write_html_report
+from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows, word_coverage, write_html_report
 
 
 class FakeReader:
@@ -22,6 +22,12 @@ class FakeReader:
 
 
 class HebrewHandwritingBenchmarkTests(unittest.TestCase):
+    def test_word_coverage_uses_multiset_and_preserves_repeated_tokens(self):
+        result = word_coverage("שלום בית בית", "בית שלום")
+        self.assertEqual(result["matched_tokens"], 2)
+        self.assertEqual(result["reference_tokens"], 3)
+        self.assertAlmostEqual(result["rate"], 2 / 3)
+
     def test_line_config_reports_all_samples_and_never_stores_transcripts(self):
         rows = [
             {"image": Image.new("RGB", (80, 24), (30, 30, 30)), "text": "שלום"},
@@ -52,6 +58,7 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
             write_html_report(result, html_path)
             html_report = html_path.read_text(encoding="utf-8")
             self.assertIn("CER מיקרו", html_report)
+            self.assertIn("כיסוי מילים מיקרו", html_report)
             self.assertIn("פלט ריק", html_report)
             self.assertNotIn("שלום", html_report)
             self.assertNotIn("writer_gender", html_report)
