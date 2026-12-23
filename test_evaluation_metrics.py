@@ -93,6 +93,53 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(result["automatic_selection"]["selected_line_detection_result"], "kitav_hybrid")
         self.assertTrue(result["reference"]["human_verified"])
 
+    def test_benchmark_records_engine_versions_and_model_fingerprints(self):
+        reference = {"text": "ברוך", "lines": [{"bbox": [0, 0, 100, 20]}]}
+        engines = {
+            "heocr": {
+                "version": "0.4.22",
+                "model_inventory": {
+                    "handwriting_line_reader": {
+                        "status": "verified", "sha256": "a" * 64,
+                        "expected_sha256": "a" * 64, "path": "C:/private/cache/model",
+                    },
+                },
+                "line_evaluation_complete": True,
+                "line_count_supplied": 1,
+                "line_reads": [{"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"}],
+                "text_from_line_crops": "ברוך",
+            },
+            "tesseract": {
+                "version": "5.3.0",
+                "line_evaluation_complete": True,
+                "line_reads": [{"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"}],
+                "page_results": {"page_psm_6": {"text": "ברוך"}},
+            },
+            "kitav_hybrid_segmentation": {
+                "predictions": [{"bbox": [0, 0, 100, 20]}],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5,
+            ignore_whitespace=False, project_version="0.4.5",
+        )
+
+        self.assertEqual(
+            result["ocr_engines"]["heocr_line_crops"]["engine_metadata"]["package_version"],
+            "0.4.22",
+        )
+        self.assertEqual(
+            result["ocr_engines"]["tesseract_page_psm_6"]["engine_metadata"]["version"],
+            "5.3.0",
+        )
+        self.assertEqual(
+            result["line_detection_engines"]["kitav_hybrid"]["engine_metadata"]["lab_version"],
+            "0.4.5",
+        )
+        metadata = str(result["engine_configurations"])
+        self.assertNotIn("C:/private/cache", metadata)
+        self.assertNotIn("model path", metadata)
+
     def test_reference_image_hash_must_match_lab_source(self):
         reference = {"image": {"sha256": "a" * 64, "width": 100, "height": 50}}
         matching = {"sample": {"sha256": "A" * 64, "width": 100, "height": 50}}
