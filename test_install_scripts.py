@@ -31,6 +31,15 @@ class InstallScriptTests(unittest.TestCase):
         self.assertNotIn("os.environ['TESSDATA_PREFIX'] = str(tessdata_dir)", lab_source)
         self.assertNotIn('R4d', script)
 
+    def test_lab_and_installer_pin_the_same_heocr_wheel(self):
+        installer=(ROOT/'scripts'/'install_engines.ps1').read_text(encoding='utf-8-sig')
+        lab=(ROOT/'lab.py').read_text(encoding='utf-8')
+        installer_hash=re.search(r"--sha256\s+'([0-9a-f]{64})'",installer)
+        lab_hash=re.search(r"HEOCR_WHEEL_SHA256\s*=\s*'([0-9a-f]{64})'",lab)
+        self.assertIsNotNone(installer_hash)
+        self.assertIsNotNone(lab_hash)
+        self.assertEqual(installer_hash.group(1),lab_hash.group(1))
+
     def test_worker_uses_hebrew_handwriting_options_explicitly(self):
         worker=(ROOT/'engines'/'heocr_worker.py').read_text(encoding='utf-8')
         self.assertIn('handwriting_auto_line', worker)
