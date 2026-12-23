@@ -223,7 +223,7 @@ class EvaluationMetricsTests(unittest.TestCase):
         result = _check_source_identity(reference, matching)
         self.assertEqual(result["status"], "verified_match")
         self.assertTrue(result["same_source_verified"])
-        self.assertEqual(result["dimensions_status"], "verified_match")
+        self.assertEqual(result["dimensions"]["status"], "verified_match")
 
         dimension_mismatch = {"sample": {"sha256": "a" * 64, "width": 101, "height": 50}}
         with self.assertRaisesRegex(ValueError, "dimensions do not match"):
