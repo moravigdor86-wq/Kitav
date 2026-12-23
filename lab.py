@@ -675,7 +675,7 @@ def doctor(output_path: Path | None = None) -> int:
     tess = inv.get('tesseract') or {}
     inv['diagnostic_guidance'] = {
         'tesseract_tsv': (
-            'תקין: קיימת תצורת configs/tsv.'
+            'נמצאה תצורת configs/tsv; הפקת TSV בפועל תיבדק לפני הפעלת HeOCR.'
             if tess.get('tsv_config') else
             ('חסרה תצורת configs/tsv. בהרצת HeOCR תיבדק שכבת תאימות מקומית; '
              'הדוח יציג אם ניתן ליצור ולאמת אותה בפועל.')
