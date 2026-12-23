@@ -26,6 +26,8 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('heocr_environment_check.py',script)
         self.assertIn('verify_heocr_runtime.py',script)
         self.assertIn('bundled handwriting inference smoke test',script)
+        self.assertIn('$RuntimeExit = $LASTEXITCODE',script)
+        self.assertIn('if ($RuntimeExit -ne 0)',script)
         self.assertIn('Tesseract',script)
         # Do not redirect Tesseract to Kitav's Hebrew-only data folder.
         self.assertNotRegex(script, r'(?im)^\s*\$env:TESSDATA_PREFIX\s*=')
