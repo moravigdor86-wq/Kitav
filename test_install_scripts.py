@@ -106,6 +106,20 @@ class InstallScriptTests(unittest.TestCase):
         launcher=(ROOT/'בדיקת_HeOCR_שלב_1.bat').read_text(encoding='utf-8')
         self.assertIn('scripts\\run_heocr_stage1.ps1',launcher)
 
+    def test_stage1_summary_records_timings_and_confidence_metadata(self):
+        script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
+        for field in (
+            'total_runtime_seconds',
+            'whole_page_runtime_seconds',
+            'segmentation_runtime_seconds',
+            'line_ocr_total_runtime_seconds',
+            'line_ocr_average_runtime_seconds',
+            'blank_line_reads',
+            'confidence_metadata_items',
+            'confidence_note',
+        ):
+            self.assertIn(field, script)
+
     def test_wsl_installer_pins_kraken_and_engine(self):
         script=(ROOT/'scripts'/'install_kraken_wsl.sh').read_text(encoding='utf-8')
         self.assertIn("kraken==7.0.2",script)

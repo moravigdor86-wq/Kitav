@@ -25,7 +25,9 @@ class FakeDoc:
         self.unread = []
 
     def to_json(self):
-        return {"document": {"blocks": [{"tool": "mock-line-reader", "route": "handwriting-line"}]}}
+        return {"document": {"blocks": [{
+            "tool": "mock-line-reader", "route": "handwriting-line", "confidence": 0.91
+        }]}}
 
     def to_alto(self, source):
         return '<alto><Layout/></alto>'
@@ -215,6 +217,13 @@ class HeOCRWorkerTests(unittest.TestCase):
             result = MODULE.run_heocr(image, out, ROOT / "kitav_engine", heocr_module=fake,
                                       heocr_models_module=FakeHeOCRModels)
             self.assertEqual(result["status"], "success")
+            self.assertGreaterEqual(result["run_duration_seconds"], 0)
+            self.assertGreaterEqual(result["whole_page_runtime_seconds"], 0)
+            self.assertGreaterEqual(result["segmentation_runtime_seconds"], 0)
+            self.assertGreaterEqual(result["line_ocr_total_runtime_seconds"], 0)
+            self.assertEqual(result["confidence_metadata_count"], result["line_count_supplied"] + 1)
+            self.assertEqual(result["whole_page"]["confidence_hints"][0]["value"], "0.91")
+            self.assertTrue(all("runtime_seconds" in row for row in result["line_reads"]))
             self.assertGreater(result["line_count_supplied"], 0)
             self.assertEqual(result["line_count_detected"], result["line_count_supplied"])
             self.assertTrue(result["line_evaluation_complete"])
@@ -260,6 +269,7 @@ class HeOCRWorkerTests(unittest.TestCase):
 
             self.assertTrue(result["line_evaluation_complete"])
             self.assertEqual(result["line_reads"][0]["status"], "error")
+            self.assertGreaterEqual(result["line_reads"][0]["runtime_seconds"], 0)
             self.assertEqual(
                 result["text_from_line_crops"].splitlines()[0],
                 "",

@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 from typing import Any
@@ -60,14 +61,19 @@ def _document_record(doc: Any) -> dict[str, Any]:
         except Exception as exc:
             raw = {"export_error": f"{type(exc).__name__}: {exc}"}
     route_hints: list[dict[str, str]] = []
+    confidence_hints: list[dict[str, str]] = []
 
     def walk(node: Any, prefix: str = "") -> None:
         if isinstance(node, dict):
             for key, value in node.items():
                 key_s = str(key)
-                if any(token in key_s.casefold() for token in ("route", "tool", "engine", "model")):
+                normalized_key = key_s.casefold().replace("-", "_")
+                if any(token in normalized_key for token in ("route", "tool", "engine", "model")):
                     if isinstance(value, (str, int, float, bool)):
                         route_hints.append({"path": f"{prefix}.{key_s}".strip("."), "value": str(value)[:300]})
+                if ("confidence" in normalized_key or normalized_key in {"conf", "conf_score"}):
+                    if isinstance(value, (str, int, float, bool)):
+                        confidence_hints.append({"path": f"{prefix}.{key_s}".strip("."), "value": str(value)[:100]})
                 walk(value, f"{prefix}.{key_s}".strip("."))
         elif isinstance(node, list):
             for index, value in enumerate(node):
@@ -75,7 +81,8 @@ def _document_record(doc: Any) -> dict[str, Any]:
 
     walk(raw)
     result = {"text": str(text), "char_count": len(str(text)), "word_count": len(str(text).split()),
-              "unread": unread, "document_record": raw, "route_hints": route_hints}
+              "unread": unread, "document_record": raw, "route_hints": route_hints,
+              "confidence_hints": confidence_hints}
     return result
 
 
@@ -293,6 +300,7 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
               tesseract_path: str | None = None, max_lines: int = 0,
               heocr_module: Any | None = None, r4d_geometry_path: Path | None = None,
               heocr_models_module: Any | None = None) -> dict[str, Any]:
+    run_started = time.perf_counter()
     image_path = image_path.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     os.environ["HEOCR_NO_UPDATE_CHECK"] = "1"
@@ -374,7 +382,8 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
             "unless a separate local CRNN model is explicitly configured."
         ),
         "source_sha256": _hash(image_path), "whole_page": {}, "line_reads": [],
-        "warnings": ["Confidence and route metadata are diagnostic, not a verified accuracy score."],
+        "warnings": ["Confidence and route metadata are diagnostic, not a verified accuracy score.",
+                     "Confidence hints are raw model metadata when exposed; they are not calibrated probabilities."],
     }
     if not page_auto_enabled:
         result["warnings"].append(
@@ -398,6 +407,7 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
 
     # Whole-page route: this may use page layout plus OCR, it is not the same as
     # the dedicated one-line handwriting reader.
+    whole_page_started = time.perf_counter()
     try:
         page_doc = heocr_module.extract(str(image_path), **page_call_options)
         page_record = _document_record(page_doc)
@@ -410,13 +420,17 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
         (output_dir / "whole_page.txt").write_text(page_record["text"], encoding="utf-8")
     except Exception as exc:
         result["whole_page"] = {"error": f"{type(exc).__name__}: {exc}"}
+    finally:
+        result["whole_page_runtime_seconds"] = round(time.perf_counter() - whole_page_started, 6)
 
     # The same local hybrid segmenter used by the lab prepares the line crops.
+    segmentation_started = time.perf_counter()
     try:
         from segmentation_lab.hybrid import segment_page_hybrid
         with Image.open(image_path) as opened:
             page_image = ImageOps.exif_transpose(opened).convert("RGB")
         entries, segmentation_diagnostics = segment_page_hybrid(page_image)
+        result["segmentation_runtime_seconds"] = round(time.perf_counter() - segmentation_started, 6)
         detected_line_count = len(entries)
         line_root = output_dir / "lines"
         line_root.mkdir(parents=True, exist_ok=True)
@@ -429,7 +443,8 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
         for index, entry in enumerate(entries, 1):
             crop = entry.get("crop")
             if crop is None:
-                result["line_reads"].append({"index": index, "status": "skipped", "reason": "crop_missing"})
+                result["line_reads"].append({"index": index, "status": "skipped", "reason": "crop_missing",
+                                             "runtime_seconds": 0.0})
                 continue
             crop_path = line_root / f"line_{index:03d}.png"
             crop.convert("RGB").save(crop_path, format="PNG", optimize=True)
@@ -438,6 +453,7 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
                 "polygon": _jsonable(entry.get("polygon")), "crop": str(crop_path.relative_to(output_dir)),
                 "crop_sha256": _hash(crop_path),
             }
+            line_started = time.perf_counter()
             try:
                 line_doc = heocr_module.extract(str(crop_path), **line_call_options)
                 row.update(_document_record(line_doc))
@@ -446,6 +462,8 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
                     row["alto_export_note"] = alto_error
             except Exception as exc:
                 row.update({"status": "error", "error": f"{type(exc).__name__}: {exc}"})
+            finally:
+                row["runtime_seconds"] = round(time.perf_counter() - line_started, 6)
             result["line_reads"].append(row)
 
         all_lines_text = "\n".join(
@@ -467,6 +485,7 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
     except Exception as exc:
         result["line_segmentation_error"] = f"{type(exc).__name__}: {exc}"
         result["line_segmentation_traceback"] = traceback.format_exc()
+        result.setdefault("segmentation_runtime_seconds", round(time.perf_counter() - segmentation_started, 6))
 
     # If R4d geometry is available, evaluate HeOCR on exactly those predicted
     # line polygons too. This makes the segmentation-vs-recognition comparison
@@ -491,11 +510,14 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
                        "region_ids": line.get("region_ids"), "line_type": line.get("line_type"),
                        "polygon": line.get("polygon"), "crop": str(crop_path.relative_to(output_dir)),
                        "crop_sha256": _hash(crop_path)}
+                r4d_started = time.perf_counter()
                 try:
                     line_doc = heocr_module.extract(str(crop_path), **line_call_options)
                     row.update(_document_record(line_doc))
                 except Exception as exc:
                     row.update({"status": "error", "error": f"{type(exc).__name__}: {exc}"})
+                finally:
+                    row["runtime_seconds"] = round(time.perf_counter() - r4d_started, 6)
                 r4d_records.append(row)
             result["r4d_line_reads"] = r4d_records
             result["r4d_line_count_supplied"] = len(geometry_lines)
@@ -515,6 +537,26 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
     successful_lines = [x for x in result["line_reads"] if x.get("status") == "success"]
     result["line_read_success_count"] = len(successful_lines)
     result["line_read_error_count"] = len(result["line_reads"]) - len(successful_lines)
+    result["blank_line_read_count"] = sum(
+        x.get("status") == "success" and not (x.get("text") or "").strip()
+        for x in result["line_reads"]
+    )
+    result["line_ocr_total_runtime_seconds"] = round(
+        sum(float(x.get("runtime_seconds", 0.0)) for x in result["line_reads"]), 6
+    )
+    attempted_line_times = [
+        float(x.get("runtime_seconds", 0.0)) for x in result["line_reads"]
+        if x.get("status") in {"success", "error"}
+    ]
+    result["line_ocr_average_runtime_seconds"] = (
+        round(sum(attempted_line_times) / len(attempted_line_times), 6)
+        if attempted_line_times else None
+    )
+    confidence_records = [result.get("whole_page", {})] + result["line_reads"]
+    result["confidence_metadata_count"] = sum(
+        len(record.get("confidence_hints", [])) for record in confidence_records
+        if isinstance(record, dict)
+    )
     result["text_from_line_crops"] = "\n".join(
         (x.get("text") or "") if x.get("status") == "success" else ""
         for x in result["line_reads"]
@@ -532,6 +574,7 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
     # but never mark it as a successful OCR reading.
     has_text = bool(whole_text and whole_text.strip()) or any(x.get("text", "").strip() for x in successful_lines)
     result["status"] = "success" if has_text else "no_reading"
+    result["run_duration_seconds"] = round(time.perf_counter() - run_started, 6)
     (output_dir / "worker_result.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result
