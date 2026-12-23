@@ -120,7 +120,7 @@ def _reading_order_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
         reference_ties += int(metric.get("reference_ties", 0))
         if int(metric.get("comparable_pairs", 0)) > 0:
             pages_with_order_pairs += 1
-    comparable = concordant + discordant
+    comparable = concordant + discordant + predicted_ties
     return {
         "concordant_pairs": concordant,
         "discordant_pairs": discordant,
