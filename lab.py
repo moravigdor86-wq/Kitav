@@ -448,7 +448,14 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
                 'lines': line_texts, 'errors': line_errors}, ensure_ascii=False, indent=2), encoding='utf-8')
         except Exception as exc:
             line_errors.append({'error': f'{type(exc).__name__}: {exc}'})
-        all_text = '\n'.join(x.get('text','') for x in line_texts)
+        ordered_line_reads = sorted(
+            line_texts + line_errors,
+            key=lambda row: row.get('index', 10**9),
+        )
+        all_text = '\n'.join(
+            (row.get('text') or '') if row.get('status') == 'success' else ''
+            for row in ordered_line_reads
+        )
         (out_dir/'line_ocr.txt').write_text(all_text, encoding='utf-8')
         (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
@@ -468,9 +475,11 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
                     row for row in line_errors if row.get('index') is not None
                 ])
             ),
+            'line_read_success_count': len(line_texts),
+            'line_read_error_count': len([row for row in line_errors if row.get('index') is not None]),
             'line_errors': line_errors,
             'line_text_preview': all_text[:6000],
-            'line_reads': sorted(line_texts + line_errors, key=lambda row: row.get('index', 10**9)),
+            'line_reads': ordered_line_reads,
             'artifacts': str(out_dir)}
 
 
