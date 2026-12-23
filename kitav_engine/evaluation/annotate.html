@@ -21,6 +21,8 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
 .line-list{display:grid;gap:6px;margin-top:10px}
 .line-item{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff;border:1px solid #d9e1e8;border-radius:7px;padding:7px 9px}
 .line-title{font-size:13px;direction:rtl}
+.line-item.selected{border-color:#1769aa;background:#eef6ff;box-shadow:inset 3px 0 #1769aa}
+canvas:focus{outline:3px solid #1769aa;outline-offset:3px}
 .line-actions{display:flex;gap:5px;align-items:center}
 .line-actions button{padding:4px 8px;font-size:13px}
 @media(max-width:760px){body{padding:9px}.panel{padding:11px}}
@@ -47,7 +49,7 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
 
 <section class="panel">
 <h2>2. סימון שורות</h2>
-<p>גרור עם העכבר או עם האצבע מלמעלה למטה סביב כל שורת טקסט. כל מלבן הוא שורה אחת. סמן לפי סדר הקריאה במסמך. אפשר לבטל את הסימון האחרון, למחוק שורה בודדת או לשנות את סדר השורות ברשימה שמתחת לתמונה. לאחר מחיקה או שינוי סדר, עדכן גם את סדר השורות בתמלול.</p>
+<p>גרור עם העכבר או עם האצבע מלמעלה למטה סביב כל שורת טקסט. כל מלבן הוא שורה אחת. סמן לפי סדר הקריאה במסמך. אפשר לבטל, למחוק ולשנות סדר ברשימה שמתחת לתמונה. לביצוע תיקון מדויק: בחר שורה ברשימה, לחץ על התמונה ואז השתמש במקשי החצים להזזה של פיקסל אחד, Shift+חץ להזזה של 10 פיקסלים, Alt+חץ להרחבה של שפת התיבה ו-Alt+Shift+חץ לצמצום. Delete מוחק את השורה הנבחרת ו-Escape מבטל בחירה. לאחר שינוי סדר, עדכן גם את סדר השורות בתמלול.</p>
 <div class="controls"><button id="undo" disabled>בטל שורה אחרונה</button><button id="clear" disabled>נקה את כל הסימונים</button><span class="count" id="lineCount">0 שורות</span></div>
 <div class="controls" style="margin-top:8px">
   <button id="zoomOut" type="button" aria-label="הקטן תצוגה">−</button>
@@ -57,7 +59,7 @@ canvas{display:block;max-width:none;max-height:none;width:auto;height:auto;margi
   <span id="zoomValue" class="small">100%</span>
 </div>
 <p class="small">100% מתאים את התמונה לאזור התצוגה. אפשר להגדיל עד פי 4; גלול בתוך האזור כדי לנוע במסמך.</p>
-<div class="stage" style="margin-top:10px"><canvas id="canvas" hidden aria-label="תצוגת המסמך וסימון תיבות השורות"></canvas><div id="empty">בחר תמונה כדי להתחיל לסמן שורות.</div></div>
+<div class="stage" style="margin-top:10px"><canvas id="canvas" hidden tabindex="0" role="application" aria-label="תצוגת המסמך. לאחר בחירת שורה, מקשי החצים מזיזים אותה ו-Alt עם חץ משנה את גבולותיה."></canvas><div id="empty">בחר תמונה כדי להתחיל לסמן שורות.</div></div>
 <div id="lineList" class="line-list" aria-label="רשימת השורות המסומנות"><p class="small">אין שורות מסומנות עדיין.</p></div>
 </section>
 
@@ -96,6 +98,7 @@ let expectedHeight = null;
 let imageLoadToken = 0;
 let zoom = 1;
 let boxes = [];
+let selectedBoxIndex = -1;
 let dragStart = null;
 let liveBox = null;
 
@@ -159,13 +162,13 @@ function updateSaveState() {
   $("save").disabled = !sourceImage || !$("verified").checked || !hasTranscript
     || boxes.length === 0 || hashMismatch || dimensionMismatch;
 }
-function drawBox(box, number, temporary) {
+function drawBox(box, number, temporary, selected = false) {
   const width = box.x1 - box.x0;
   const height = box.y1 - box.y0;
   ctx.save();
-  ctx.lineWidth = Math.max(2, canvas.width / 900);
-  ctx.strokeStyle = temporary ? "#d17a00" : "#087b53";
-  ctx.fillStyle = temporary ? "rgba(209,122,0,.10)" : "rgba(8,123,83,.08)";
+  ctx.lineWidth = Math.max(selected ? 3 : 2, canvas.width / 900);
+  ctx.strokeStyle = temporary ? "#d17a00" : (selected ? "#1769aa" : "#087b53");
+  ctx.fillStyle = temporary ? "rgba(209,122,0,.10)" : (selected ? "rgba(23,105,170,.13)" : "rgba(8,123,83,.08)");
   ctx.fillRect(box.x0, box.y0, width, height);
   ctx.strokeRect(box.x0, box.y0, width, height);
   const fontSize = Math.max(14, Math.round(canvas.width / 65));
@@ -191,7 +194,7 @@ function renderLineList() {
   }
   boxes.forEach((box, index) => {
     const item = document.createElement("div");
-    item.className = "line-item";
+    item.className = "line-item" + (index === selectedBoxIndex ? " selected" : "");
 
     const title = document.createElement("span");
     title.className = "line-title";
@@ -201,6 +204,13 @@ function renderLineList() {
 
     const actions = document.createElement("div");
     actions.className = "line-actions";
+
+    const select = document.createElement("button");
+    select.type = "button";
+    select.textContent = index === selectedBoxIndex ? "נבחרה" : "בחר";
+    select.title = "בחר את התיבה לעריכה מדויקת עם מקשי החצים";
+    select.setAttribute("aria-pressed", index === selectedBoxIndex ? "true" : "false");
+    select.addEventListener("click", () => selectBox(index));
 
     const up = document.createElement("button");
     up.type = "button";
@@ -222,16 +232,26 @@ function renderLineList() {
     remove.title = "מחק רק את תיבת השורה הזאת";
     remove.addEventListener("click", () => removeBox(index));
 
-    actions.append(up, down, remove);
+    actions.append(select, up, down, remove);
     item.append(title, actions);
     list.appendChild(item);
   });
+}
+
+function selectBox(index) {
+  if (index < 0 || index >= boxes.length) return;
+  selectedBoxIndex = index;
+  redraw();
+  canvas.focus();
+  setStatus("נבחרה שורה " + (index + 1) + ". מקשי החצים מזיזים את התיבה; Alt עם חץ משנה את גבולותיה.");
 }
 
 function moveBox(index, delta) {
   const target = index + delta;
   if (target < 0 || target >= boxes.length) return;
   [boxes[index], boxes[target]] = [boxes[target], boxes[index]];
+  if (selectedBoxIndex === index) selectedBoxIndex = target;
+  else if (selectedBoxIndex === target) selectedBoxIndex = index;
   redraw();
   setStatus("סדר הקריאה עודכן.");
 }
@@ -239,15 +259,63 @@ function moveBox(index, delta) {
 function removeBox(index) {
   if (index < 0 || index >= boxes.length) return;
   boxes.splice(index, 1);
+  if (selectedBoxIndex === index) selectedBoxIndex = -1;
+  else if (selectedBoxIndex > index) selectedBoxIndex -= 1;
   redraw();
   setStatus("השורה הוסרה. המספור וסדר הקריאה עודכנו.");
+}
+
+function handleCanvasKeydown(event) {
+  if (event.key === "Escape") {
+    if (selectedBoxIndex >= 0) {
+      selectedBoxIndex = -1;
+      redraw();
+      setStatus("בחירת השורה בוטלה.");
+      event.preventDefault();
+    }
+    return;
+  }
+  if (selectedBoxIndex < 0 || selectedBoxIndex >= boxes.length) return;
+  if (event.key === "Delete" || event.key === "Backspace") {
+    event.preventDefault();
+    removeBox(selectedBoxIndex);
+    return;
+  }
+  const directions = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0],
+    ArrowUp: [0, -1], ArrowDown: [0, 1]
+  };
+  const direction = directions[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  const step = event.shiftKey ? 10 : 1;
+  const sign = event.shiftKey ? -1 : 1;
+  const box = boxes[selectedBoxIndex];
+  if (event.altKey) {
+    // Alt + arrow expands the selected edge; Alt + Shift + arrow contracts it.
+    if (event.key === "ArrowLeft") box.x0 = Math.max(0, Math.min(box.x1 - 4, box.x0 - sign * step));
+    if (event.key === "ArrowRight") box.x1 = Math.min(canvas.width, Math.max(box.x0 + 4, box.x1 + sign * step));
+    if (event.key === "ArrowUp") box.y0 = Math.max(0, Math.min(box.y1 - 4, box.y0 - sign * step));
+    if (event.key === "ArrowDown") box.y1 = Math.min(canvas.height, Math.max(box.y0 + 4, box.y1 + sign * step));
+  } else {
+    const width = box.x1 - box.x0;
+    const height = box.y1 - box.y0;
+    const x0 = Math.max(0, Math.min(canvas.width - width, box.x0 + direction[0] * step));
+    const y0 = Math.max(0, Math.min(canvas.height - height, box.y0 + direction[1] * step));
+    box.x0 = x0;
+    box.x1 = x0 + width;
+    box.y0 = y0;
+    box.y1 = y0 + height;
+  }
+  redraw();
+  setStatus("תיבת שורה " + (selectedBoxIndex + 1) + " עודכנה.");
 }
 
 function redraw() {
   if (!sourceImage) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(sourceImage, 0, 0, canvas.width, canvas.height);
-  boxes.forEach((box, index) => drawBox(box, index + 1, false));
+  boxes.forEach((box, index) => drawBox(box, index + 1, false, index === selectedBoxIndex));
   if (liveBox) drawBox(liveBox, boxes.length + 1, true);
   $("lineCount").textContent = boxes.length + " שורות";
   $("undo").disabled = boxes.length === 0;
@@ -273,6 +341,7 @@ $("imageFile").addEventListener("change", async (event) => {
   sourceFile = null;
   sourceHash = "";
   boxes = [];
+  selectedBoxIndex = -1;
   dragStart = null;
   liveBox = null;
   renderLineList();
@@ -322,6 +391,7 @@ $("imageFile").addEventListener("change", async (event) => {
     sourceFile = null;
     sourceHash = "";
     boxes = [];
+    selectedBoxIndex = -1;
     renderLineList();
     canvas.hidden = true;
     $("empty").hidden = false;
@@ -396,7 +466,8 @@ function finishDrawing() {
   const height = liveBox.y1 - liveBox.y0;
   if (width >= 4 && height >= 4) {
     boxes.push({x0:Math.round(liveBox.x0),y0:Math.round(liveBox.y0),x1:Math.round(liveBox.x1),y1:Math.round(liveBox.y1)});
-    setStatus("נוספה שורה " + boxes.length + ".");
+    selectedBoxIndex = boxes.length - 1;
+    setStatus("נוספה שורה " + boxes.length + ". השורה נבחרה; אפשר לתקן אותה עם מקשי החצים.");
   } else setStatus("הסימון קטן מדי ולכן לא נשמר.");
   dragStart = null;
   liveBox = null;
@@ -404,12 +475,18 @@ function finishDrawing() {
 }
 canvas.addEventListener("pointerup", finishDrawing);
 canvas.addEventListener("pointercancel", finishDrawing);
-$("undo").addEventListener("click", () => { boxes.pop(); setStatus("הסימון האחרון הוסר."); redraw(); });
+canvas.addEventListener("keydown", handleCanvasKeydown);
+$("undo").addEventListener("click", () => {
+  boxes.pop();
+  if (selectedBoxIndex >= boxes.length) selectedBoxIndex = -1;
+  setStatus("הסימון האחרון הוסר.");
+  redraw();
+});
 $("zoomRange").addEventListener("input", () => setZoom(Number($("zoomRange").value)));
 $("zoomOut").addEventListener("click", () => setZoom(zoom - 0.1));
 $("zoomIn").addEventListener("click", () => setZoom(zoom + 0.1));
 window.addEventListener("resize", applyCanvasZoom);
-$("clear").addEventListener("click", () => { boxes = []; setStatus("כל הסימונים הוסרו."); redraw(); });
+$("clear").addEventListener("click", () => { boxes = []; selectedBoxIndex = -1; setStatus("כל הסימונים הוסרו."); redraw(); });
 $("verified").addEventListener("change", updateSaveState);
 $("transcript").addEventListener("input", updateSaveState);
 $("save").addEventListener("click", () => {
@@ -483,7 +560,7 @@ $("save").addEventListener("click", () => {
 $("reset").addEventListener("click", () => {
   if (!confirm("לאפס את הטופס ולמחוק את הסימונים והתמלול מהדף?")) return;
   imageLoadToken += 1;
-  sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; dragStart = null; liveBox = null;
+  sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; selectedBoxIndex = -1; dragStart = null; liveBox = null;
   zoom = 1; $("zoomRange").value = "1"; $("zoomValue").textContent = "100%";
   $("imageFile").value = ""; $("resultsFile").value = ""; $("sampleSha").value = "";
   expectedWidth = null; expectedHeight = null;
