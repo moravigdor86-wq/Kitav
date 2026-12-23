@@ -13,7 +13,7 @@ RESULTS = ROOT / 'results'
 LOGS = ROOT / 'logs'
 MODEL_DIR_R4D = ROOT / 'models' / 'r4d'
 MODEL_MANIFEST = ENGINE_ROOT / 'archival_models.json'
-HEOCR_WHEEL_SHA256 = '781af977e1c5015eb5e02061becacfc8e2db95867e55e30b817e4e4e4e6385a6'
+HEOCR_WHEEL_SHA256 = '8b904cd830576dd9b13540e0e820bd587fd2f42fc509483148a43578a02928ed'
 
 
 def sha256(path: Path) -> str:
