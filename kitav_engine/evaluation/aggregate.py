@@ -110,30 +110,54 @@ def _reading_order_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
     predicted_ties = 0
     reference_ties = 0
     pages_with_order_pairs = 0
+    pages_with_complete_order_evidence = 0
+    pages_with_partial_line_matches = 0
+    pages_without_order_pairs = 0
+    eligible_pages = 0
+    matched_lines_total = 0
+    reference_lines_total = 0
+
     for item in items:
         metric = item.get("reading_order")
-        if not isinstance(metric, dict):
-            continue
+        metric = metric if isinstance(metric, dict) else {}
+        reference_lines = int(item.get("reference_lines", 0) or 0)
+        matched_lines = int(metric.get("matched_lines", 0) or 0)
+        comparable_pairs = int(metric.get("comparable_pairs", 0) or 0)
+
         concordant += int(metric.get("concordant_pairs", 0))
         discordant += int(metric.get("discordant_pairs", 0))
         predicted_ties += int(metric.get("predicted_ties", 0))
         reference_ties += int(metric.get("reference_ties", 0))
-        if int(metric.get("comparable_pairs", 0)) > 0:
+        matched_lines_total += matched_lines
+        reference_lines_total += reference_lines
+
+        if reference_lines < 2:
+            continue
+        eligible_pages += 1
+        if comparable_pairs > 0:
             pages_with_order_pairs += 1
+        else:
+            pages_without_order_pairs += 1
+
+        if matched_lines < reference_lines:
+            pages_with_partial_line_matches += 1
+        elif comparable_pairs > 0:
+            pages_with_complete_order_evidence += 1
+
     comparable = concordant + discordant + predicted_ties
-    # A document with one reference line has no reading-order task. It should
-    # not dilute coverage, but every document with at least two reference lines
-    # must contribute comparable pairs before an engine receives a ranking.
-    eligible_pages = sum(int(item.get("reference_lines", 0)) >= 2 for item in items)
     return {
         "concordant_pairs": concordant,
         "discordant_pairs": discordant,
         "predicted_ties": predicted_ties,
         "reference_ties": reference_ties,
         "comparable_pairs": comparable,
+        "reference_lines": reference_lines_total,
+        "matched_lines": matched_lines_total,
         "pages_eligible_for_order": eligible_pages,
         "pages_with_order_pairs": pages_with_order_pairs,
-        "pages_without_order_pairs": max(0, eligible_pages - pages_with_order_pairs),
+        "pages_without_order_pairs": pages_without_order_pairs,
+        "pages_with_partial_line_matches": pages_with_partial_line_matches,
+        "pages_with_complete_order_evidence": pages_with_complete_order_evidence,
         "accuracy": concordant / comparable if comparable else None,
         "aggregation": "micro_average_pairwise_order_concordance",
     }
@@ -315,7 +339,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             and len(verified_benchmarks) > 0
             and value.get("reading_order", {}).get("accuracy") is not None
             and value.get("reading_order", {}).get("pages_eligible_for_order", 0) > 0
-            and value.get("reading_order", {}).get("pages_with_order_pairs", 0)
+            and value.get("reading_order", {}).get("pages_with_complete_order_evidence", 0)
                 == value.get("reading_order", {}).get("pages_eligible_for_order", 0)
         ),
         key=lambda key: -line_results[key]["reading_order"]["accuracy"],
@@ -413,7 +437,9 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
             f"{float(order['accuracy']) * 100:.2f}% "
             f"({order.get('concordant_pairs', 0)} נכון / "
             f"{order.get('discordant_pairs', 0)} שגוי / "
-            f"{order.get('predicted_ties', 0)} תיקו)"
+            f"{order.get('predicted_ties', 0)} תיקו; "
+            f"כיסוי שורות מלא: {order.get('pages_with_complete_order_evidence', 0)}"
+            f"/{order.get('pages_eligible_for_order', 0)})"
             if order.get("accuracy") is not None else "לא זמין"
         )
         line_rows.append(
