@@ -461,8 +461,18 @@ def _benchmark_all_engines(
                 "reader": engine_configs["heocr"],
                 "segmentation": engine_configs["r4d"],
             }
-        elif key.startswith("heocr_"):
+        elif key == "heocr_line_crops":
+            configuration = {
+                "reader": engine_configs["heocr"],
+                "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
+            }
+        elif key == "heocr_whole_page":
             configuration = engine_configs["heocr"]
+        elif key == "tesseract_line_crops":
+            configuration = {
+                "reader": engine_configs["tesseract"],
+                "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
+            }
         else:
             configuration = engine_configs["tesseract"]
         ocr_results[key] = {
@@ -510,11 +520,13 @@ def _benchmark_all_engines(
                 line_ocr_configuration = {
                     "reader": engine_configs["heocr"],
                     "segmentation": engine_configs["kitav"],
+                    "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
                 }
             else:
                 line_ocr_configuration = {
                     "reader": engine_configs["tesseract"],
                     "segmentation": engine_configs["kitav"],
+                    "segmentation_engine": "kitav_hybrid_multiview_curved_v2",
                 }
             ocr_line_results[key] = {
                 "source": candidate["source"],
