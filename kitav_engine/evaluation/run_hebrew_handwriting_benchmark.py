@@ -20,7 +20,7 @@ from typing import Any, Iterable
 
 from PIL import Image
 
-from .metrics import character_error_rate, word_error_rate
+from .metrics import character_error_rate, normalize_text, word_error_rate
 
 DEFAULT_DATASET = "ivrit-ai/hebrew-handwriting-ocr-benchmark"
 SUPPORTED_CONFIGS = ("lines", "pages")
@@ -110,6 +110,26 @@ def _examples(rows: Iterable[dict[str, Any]], config: str):
             sample_index += 1
 
 
+def word_coverage(reference: str, prediction: str) -> dict[str, Any]:
+    """Multiset fraction of reference whitespace-delimited tokens found in the reading."""
+    reference_tokens = normalize_text(reference).split()
+    prediction_tokens = normalize_text(prediction).split()
+    if not reference_tokens:
+        return {
+            "rate": None,
+            "matched_tokens": 0,
+            "reference_tokens": 0,
+            "defined": False,
+        }
+    matched = sum((Counter(reference_tokens) & Counter(prediction_tokens)).values())
+    return {
+        "rate": matched / len(reference_tokens),
+        "matched_tokens": matched,
+        "reference_tokens": len(reference_tokens),
+        "defined": True,
+    }
+
+
 def _micro_summary(items: list[dict[str, Any]], *, nonblank_only: bool) -> dict[str, Any]:
     selected = [
         item for item in items
@@ -119,8 +139,13 @@ def _micro_summary(items: list[dict[str, Any]], *, nonblank_only: bool) -> dict[
     cer_units = sum(item["cer_reference_units"] for item in selected)
     wer_edits = sum(item["wer_edits"] for item in selected)
     wer_units = sum(item["wer_reference_units"] for item in selected)
+    coverage_matches = sum(item["word_coverage_matches"] for item in selected)
+    coverage_units = sum(item["word_coverage_reference_tokens"] for item in selected)
     cer_rates = [item["cer"] for item in selected if item["cer"] is not None]
     wer_rates = [item["wer"] for item in selected if item["wer"] is not None]
+    coverage_rates = [
+        item["word_coverage"] for item in selected if item["word_coverage"] is not None
+    ]
     return {
         "sample_count": len(selected),
         "median_cer": statistics.median(cer_rates) if cer_rates else None,
@@ -131,6 +156,10 @@ def _micro_summary(items: list[dict[str, Any]], *, nonblank_only: bool) -> dict[
         "micro_wer": wer_edits / wer_units if wer_units else None,
         "wer_edits": wer_edits,
         "wer_reference_words": wer_units,
+        "median_word_coverage": statistics.median(coverage_rates) if coverage_rates else None,
+        "micro_word_coverage": coverage_matches / coverage_units if coverage_units else None,
+        "word_coverage_matched_tokens": coverage_matches,
+        "word_coverage_reference_tokens": coverage_units,
         "blank_outputs_excluded": nonblank_only,
     }
 
@@ -178,6 +207,7 @@ def evaluate_rows(
 
             cer = character_error_rate(reference_text, prediction)
             wer = word_error_rate(reference_text, prediction)
+            coverage = word_coverage(reference_text, prediction)
             records.append({
                 "sample_index": sample_index,
                 "line_index": line_index,
@@ -188,6 +218,9 @@ def evaluate_rows(
                 "cer_reference_units": cer["reference_units"],
                 "wer_edits": wer["edits"],
                 "wer_reference_units": wer["reference_units"],
+                "word_coverage": coverage["rate"],
+                "word_coverage_matches": coverage["matched_tokens"],
+                "word_coverage_reference_tokens": coverage["reference_tokens"],
                 "confidence": confidence_value,
             })
     except Exception as exc:
@@ -217,7 +250,7 @@ def evaluate_rows(
         "metrics_excluding_blank_and_failed_reads": _micro_summary(records, nonblank_only=True),
         "per_sample": [
             {key: value for key, value in item.items()
-             if key not in {"cer_edits", "cer_reference_units", "wer_edits", "wer_reference_units"}}
+             if key not in {"cer_edits", "cer_reference_units", "wer_edits", "wer_reference_units", "word_coverage_matches", "word_coverage_reference_tokens"}}
             for item in records
         ],
         "privacy": (
@@ -295,6 +328,7 @@ th{{background:#f8fafc;position:sticky;top:0}}
 <div class="card"><div class="muted">CER מיקרו</div><div class="value">{percent(all_metrics.get('micro_cer'))}</div></div>
 <div class="card"><div class="muted">WER חציוני</div><div class="value">{percent(all_metrics.get('median_wer'))}</div></div>
 <div class="card"><div class="muted">WER מיקרו</div><div class="value">{percent(all_metrics.get('micro_wer'))}</div></div>
+<div class="card"><div class="muted">כיסוי מילים מיקרו</div><div class="value">{percent(all_metrics.get('micro_word_coverage'))}</div></div>
 </div>
 <p class="muted">CER/WER הם שיעורי שגיאה — נמוך יותר טוב. אלה אינם אחוזי דיוק.</p></section>
 <section><h2>מדדים משלימים — ללא פלטים ריקים ושגיאות</h2>
