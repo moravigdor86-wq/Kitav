@@ -430,6 +430,17 @@ def configure_fast_reader(reader: Any, reader_kind: str) -> None:
         reader.scales = (1.0,)
 
 
+def reader_run_settings(reader: Any, reader_kind: str) -> dict[str, Any]:
+    """Record the effective scale count for both HeOCR reader interfaces."""
+    if reader_kind == "nc":
+        inner_reader = getattr(reader, "reader", None)
+        if inner_reader is None or not isinstance(getattr(inner_reader, "tta", None), int):
+            raise TypeError("The NC reader does not expose its test-time augmentation count")
+        return {"reader_scales": None, "reader_tta_views": inner_reader.tta}
+    scales = tuple(getattr(reader, "scales", ()))
+    return {"reader_scales": list(scales), "reader_tta_views": len(scales)}
+
+
 def load_huggingface_dataset(dataset_id: str, config: str, split: str):
     """Load only after the user has accepted the dataset's access terms in Hugging Face."""
     try:
@@ -480,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         "reader": args.reader,
         "max_samples": args.max_samples,
         "fast_single_width_scale": bool(args.fast),
-        "reader_scales": list(reader.scales),
+        **reader_run_settings(reader, args.reader),
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

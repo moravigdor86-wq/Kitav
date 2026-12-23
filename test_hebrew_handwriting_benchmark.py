@@ -12,7 +12,8 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import (
-    configure_fast_reader, evaluate_rows, load_reader, main, word_coverage, write_html_report,
+    configure_fast_reader, evaluate_rows, load_reader, main, reader_run_settings,
+    word_coverage, write_html_report,
 )
 
 
@@ -226,6 +227,12 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
         apache_reader = FakeReader()
         configure_fast_reader(apache_reader, "apache")
         self.assertEqual(apache_reader.scales, (1.0,))
+        self.assertEqual(reader_run_settings(nc_reader, "nc"), {
+            "reader_scales": None, "reader_tta_views": 1,
+        })
+        self.assertEqual(reader_run_settings(apache_reader, "apache"), {
+            "reader_scales": [1.0], "reader_tta_views": 1,
+        })
 
     def test_cli_records_the_selected_noncommercial_reader(self):
         rows = [{"image": Image.new("RGB", (40, 18), (30, 30, 30)), "text": "שלום"}]
@@ -270,6 +277,8 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
             self.assertEqual(nc_reader.reader.tta, 1)
             report = __import__("json").loads(output.read_text(encoding="utf-8"))
             self.assertEqual(report["run_options"]["reader"], "nc")
+            self.assertEqual(report["run_options"]["reader_tta_views"], 1)
+            self.assertIsNone(report["run_options"]["reader_scales"])
             self.assertEqual(report["model"]["licence"], "CC-BY-NC-SA-4.0")
             self.assertIn("CC-BY-NC-SA-4.0", html_path.read_text(encoding="utf-8"))
 
