@@ -78,9 +78,18 @@ def tesseract_status(explicit_path: str | None) -> dict[str, Any]:
     return {"status": "not_found", "heb": False, "eng": False}
 
 
+SUPPORTED_HEOCR_VERSION = "0.4.23"
+MIN_SUPPORTED_PYTHON = (3, 11)
+MAX_SUPPORTED_PYTHON = (3, 14)
+
+
+def is_supported_python_version(version: tuple[int, int]) -> bool:
+    return MIN_SUPPORTED_PYTHON <= version <= MAX_SUPPORTED_PYTHON
+
+
 def derive_capabilities(report: dict[str, Any]) -> dict[str, bool | str]:
     """Derive capabilities conservatively from verified local components."""
-    heocr_version_ok = report.get("heocr_version") == "0.4.22"
+    heocr_version_ok = report.get("heocr_version") == SUPPORTED_HEOCR_VERSION
     heocr_api_ready = bool(report.get("heocr_extract_api"))
     modules = report.get("modules", {})
     models = report.get("models", {})
@@ -115,7 +124,7 @@ def build_report(root: Path, explicit_tesseract: str | None = None) -> dict[str,
     report: dict[str, Any] = {
         "created_utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "python": sys.version,
-        "python_version_supported": (3, 11) <= sys.version_info[:2] <= (3, 13),
+        "python_version_supported": is_supported_python_version(sys.version_info[:2]),
         "platform": platform.platform(),
         "heocr_models_cache": str(cache),
         "modules": {
