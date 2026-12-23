@@ -478,7 +478,10 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
                 json.dumps({"geometry_source": str(r4d_geometry_path), "lines": r4d_records},
                            ensure_ascii=False, indent=2), encoding="utf-8")
             (output_dir / "r4d_line_text.txt").write_text(
-                "\n".join(x.get("text", "") for x in r4d_records if x.get("status") == "success"),
+                "\n".join(
+                    (x.get("text") or "") if x.get("status") == "success" else ""
+                    for x in r4d_records
+                ),
                 encoding="utf-8")
         except Exception as exc:
             result["r4d_line_read_error"] = f"{type(exc).__name__}: {exc}"
@@ -486,7 +489,10 @@ def run_heocr(image_path: Path, output_dir: Path, engine_root: Path,
     successful_lines = [x for x in result["line_reads"] if x.get("status") == "success"]
     result["line_read_success_count"] = len(successful_lines)
     result["line_read_error_count"] = len(result["line_reads"]) - len(successful_lines)
-    result["text_from_line_crops"] = "\n".join(x.get("text", "") for x in successful_lines)
+    result["text_from_line_crops"] = "\n".join(
+        (x.get("text") or "") if x.get("status") == "success" else ""
+        for x in result["line_reads"]
+    )
     whole_text = result.get("whole_page", {}).get("text")
     result["readability_summary"] = {
         "whole_page_characters": len(whole_text or ""),
