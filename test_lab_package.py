@@ -17,6 +17,7 @@ def test_public_package_contains_expected_sources_and_no_private_samples():
         "kitav_engine/evaluation/__init__.py", "kitav_engine/evaluation/metrics.py",
         "kitav_engine/evaluation/compare.py", "kitav_engine/evaluation/aggregate.py",
         "kitav_engine/evaluation/annotate.html", "open_reference_annotator.bat",
+        "השוואת_תוצאות.bat", "איחוד_תוצאות.bat",
         "test_evaluation_metrics.py", "test_evaluation_aggregate.py", "test_annotation_tool.py",
         "kitav_engine/segmentation_lab/hybrid.py", "kitav_engine/segmentation_lab/geometry_refine.py",
         ".github/workflows/ci.yml",
