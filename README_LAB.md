@@ -66,7 +66,7 @@ After producing one `evaluation.json` per human-verified page, combine them loca
 python -m kitav_engine.evaluation.aggregate results/page1/evaluation.json results/page2/evaluation.json --output results/aggregate.json
 ```
 
-This writes JSON and HTML aggregate reports. CER/WER use micro-averaging (total edits divided by total reference units); line F1 is recomputed from summed TP/FP/FN. Only pages explicitly marked `human_verified: true` contribute to aggregate metrics. Rankings require each engine to have complete coverage across all verified pages. The aggregate contains no transcripts.
+This writes JSON and HTML aggregate reports. CER/WER use micro-averaging (total edits divided by total reference units); line F1 is recomputed from summed TP/FP/FN. Only pages explicitly marked `human_verified: true` whose source image SHA-256 was computed locally and matches the lab run contribute to aggregate metrics. Pages without a computed source match are listed but excluded. The same source image cannot be counted twice. Rankings require each engine to have complete coverage across all eligible pages. The aggregate contains no transcripts. On Windows, `השוואת_תוצאות.bat` starts a per-document comparison and `איחוד_תוצאות.bat` combines page reports.
 
 ## Evaluation integrity
 
