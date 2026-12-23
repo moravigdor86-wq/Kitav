@@ -949,6 +949,25 @@ class EvaluationMetricsTests(unittest.TestCase):
             self.assertIn("דוח הערכה", html_text)
             self.assertIn("Line F1: <b>100.00%</b>", html_text)
 
+    def test_direct_document_evaluation_includes_reading_order_metric(self):
+        reference = {
+            "text": "א\nב",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "reading_order": 0},
+                {"bbox": [0, 30, 100, 50], "reading_order": 1},
+            ],
+        }
+        prediction = {
+            "text": "א\nב",
+            "lines": [
+                {"bbox": [0, 30, 100, 50], "reading_order": 0},
+                {"bbox": [0, 0, 100, 20], "reading_order": 1},
+            ],
+        }
+        result = evaluate_document_payloads(reference, prediction)
+        self.assertEqual(result["line_detection"]["f1"], 1.0)
+        self.assertEqual(result["line_detection"]["reading_order"]["accuracy"], 0.0)
+
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
         prediction = {"text": "תמלול שגוי", "lines": [[0, 0, 90, 20]]}
