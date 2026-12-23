@@ -366,6 +366,40 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(per_line[0]["cer"]["edits"], 4)
         self.assertEqual(per_line[1]["cer"]["edits"], 0)
 
+    def test_completed_zero_line_runs_are_scored_as_missed_text_lines(self):
+        reference = {
+            "human_verified": True,
+            "text": "שורה שלא זוהתה",
+            "lines": [{"bbox": [0, 0, 100, 20], "text": "שורה שלא זוהתה"}],
+        }
+        engines = {
+            "automatic_selection": {"selected_engine": "legacy_local_fallback"},
+            "kitav_local_segmentation": {"status": "success", "predictions": []},
+            "heocr": {
+                "text_from_line_crops": "",
+                "line_evaluation_complete": True,
+                "line_count_detected": 0,
+                "line_count_supplied": 0,
+                "line_reads": [],
+            },
+            "tesseract": {
+                "line_evaluation_complete": True,
+                "line_count_detected": 0,
+                "line_reads": [],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        self.assertIn("heocr_line_crops", result["ocr_engines"])
+        self.assertIn("tesseract_line_crops", result["ocr_engines"])
+        self.assertTrue(result["ocr_engines"]["heocr_line_crops"]["coverage_complete"])
+        self.assertTrue(result["ocr_engines"]["tesseract_line_crops"]["coverage_complete"])
+        self.assertEqual(result["ocr_line_engines"]["heocr_line_crops"]["line_detection"]["false_negative"], 1)
+        self.assertEqual(result["ocr_line_engines"]["heocr_line_crops"]["text"]["cer"]["rate"], 1.0)
+        self.assertEqual(result["ocr_line_engines"]["tesseract_line_crops"]["text"]["cer"]["rate"], 1.0)
+
     def test_completed_but_empty_ocr_outputs_are_scored_as_errors(self):
         reference = {
             "human_verified": True,
