@@ -381,18 +381,73 @@ def _evaluate_line_text(
     }
 
 
+def _engine_configuration_metadata(
+    engines: dict[str, Any],
+    project_version: Any = None,
+) -> dict[str, Any]:
+    """Keep reproducibility metadata without exposing local paths or document data."""
+    heocr = engines.get("heocr") if isinstance(engines.get("heocr"), dict) else {}
+    tess = engines.get("tesseract") if isinstance(engines.get("tesseract"), dict) else {}
+    r4d = engines.get("r4d") if isinstance(engines.get("r4d"), dict) else {}
+    model_inventory = heocr.get("model_inventory")
+    model_inventory = model_inventory if isinstance(model_inventory, dict) else {}
+
+    heocr_models: dict[str, Any] = {}
+    for name in ("handwriting_line_reader", "page_segmenter_onnx"):
+        item = model_inventory.get(name)
+        if isinstance(item, dict):
+            heocr_models[name] = {
+                "status": item.get("status"),
+                "sha256": item.get("sha256"),
+                "expected_sha256": item.get("expected_sha256"),
+            }
+
+    r4d_models: dict[str, Any] = {}
+    model_files = r4d.get("model_files")
+    if isinstance(model_files, dict):
+        for name, item in model_files.items():
+            if isinstance(item, dict):
+                r4d_models[str(name)] = {
+                    "sha256": item.get("sha256"),
+                    "size_bytes": item.get("size_bytes"),
+                    "verified": item.get("verified"),
+                }
+
+    return {
+        "kitav": {
+            "lab_version": project_version,
+            "local_segmenter": "kitav_local_v5",
+            "hybrid_segmenter": "kitav_hybrid_multiview_curved_v2",
+        },
+        "heocr": {
+            "package_version": heocr.get("version"),
+            "models": heocr_models,
+        },
+        "tesseract": {
+            "version": tess.get("version"),
+        },
+        "r4d": {
+            "kraken_version": r4d.get("kraken_version"),
+            "heocr_engine_version": r4d.get("heocr_engine_version"),
+            "models": r4d_models,
+        },
+    }
+
+
 def _benchmark_all_engines(
     reference: dict[str, Any],
     engines: dict[str, Any],
     *,
     iou_threshold: float,
     ignore_whitespace: bool,
+    project_version: Any = None,
 ) -> dict[str, Any]:
     """Evaluate every available OCR and line engine against the same local truth."""
     reference_text = reference.get("text")
     if not isinstance(reference_text, str):
         raise ValueError("reference must contain a string field named 'text'")
 
+    engine_configs = _engine_configuration_metadata(engines, project_version)
     ocr_results: dict[str, Any] = {}
     ocr_candidates = _collect_ocr_candidates(engines)
     for key, candidate in ocr_candidates.items():
@@ -401,11 +456,21 @@ def _benchmark_all_engines(
             {"text": candidate["text"]},
             ignore_whitespace=ignore_whitespace,
         )["text"]
+        if key == "heocr_on_r4d_crops":
+            configuration = {
+                "reader": engine_configs["heocr"],
+                "segmentation": engine_configs["r4d"],
+            }
+        elif key.startswith("heocr_"):
+            configuration = engine_configs["heocr"]
+        else:
+            configuration = engine_configs["tesseract"]
         ocr_results[key] = {
             "source": candidate["source"],
             "status": "evaluated",
             "character_count": len(candidate["text"]),
             "coverage_complete": candidate.get("coverage_complete", True),
+            "engine_metadata": configuration,
             **scores,
         }
 
@@ -416,8 +481,17 @@ def _benchmark_all_engines(
     ocr_line_candidates = _collect_ocr_line_candidates(engines)
     if isinstance(reference_lines, list):
         for key, candidate in line_candidates.items():
+            line_configuration = (
+                engine_configs["r4d"]
+                if key == "r4d_geometry"
+                else {
+                    **engine_configs["kitav"],
+                    "selected_segmenter": key,
+                }
+            )
             line_results[key] = {
                 "source": candidate["source"],
+                "engine_metadata": line_configuration,
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
                 **line_detection_metrics(
                     reference_lines, candidate["lines"], iou_threshold=iou_threshold
@@ -427,8 +501,24 @@ def _benchmark_all_engines(
             geometry = line_detection_metrics(
                 reference_lines, candidate["lines"], iou_threshold=iou_threshold
             )
+            if key == "heocr_on_r4d_crops":
+                line_ocr_configuration = {
+                    "reader": engine_configs["heocr"],
+                    "segmentation": engine_configs["r4d"],
+                }
+            elif key == "heocr_line_crops":
+                line_ocr_configuration = {
+                    "reader": engine_configs["heocr"],
+                    "segmentation": engine_configs["kitav"],
+                }
+            else:
+                line_ocr_configuration = {
+                    "reader": engine_configs["tesseract"],
+                    "segmentation": engine_configs["kitav"],
+                }
             ocr_line_results[key] = {
                 "source": candidate["source"],
+                "engine_metadata": line_ocr_configuration,
                 "coverage_complete": candidate["coverage_complete"],
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
                 "line_detection": (
@@ -502,6 +592,7 @@ def _benchmark_all_engines(
                 else "reference_not_marked_human_verified"
             ),
         },
+        "engine_configurations": engine_configs,
         "ocr_engines": ocr_results,
         "line_detection_engines": line_results,
         "ocr_line_engines": ocr_line_results,
@@ -856,6 +947,7 @@ def main(argv: list[str] | None = None) -> int:
                 reference, raw_prediction["engines"],
                 iou_threshold=args.iou_threshold,
                 ignore_whitespace=args.ignore_whitespace,
+                project_version=raw_prediction.get("version"),
             )
     except (TypeError, ValueError) as exc:
         parser.error(str(exc))
