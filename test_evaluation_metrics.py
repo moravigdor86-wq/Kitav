@@ -17,6 +17,7 @@ from kitav_engine.evaluation.metrics import (
     edit_distance,
     evaluate_document_payloads,
     line_detection_metrics,
+    reading_order_metrics,
     word_error_rate,
 )
 
@@ -644,6 +645,50 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertAlmostEqual(bbox_iou([0, 0, 10, 10], [5, 0, 15, 10]), 1 / 3)
         polygon = [[0, 0], [10, 0], [10, 10], [0, 10]]
         self.assertEqual(bbox_iou({"polygon": polygon}, [0, 0, 10, 10]), 1.0)
+
+    def test_reading_order_metrics_separate_geometry_from_order(self):
+        reference = [
+            {"bbox": [0, 0, 100, 20], "reading_order": 0},
+            {"bbox": [0, 30, 100, 50], "reading_order": 1},
+            {"bbox": [0, 60, 100, 80], "reading_order": 2},
+        ]
+        correct = [
+            {"bbox": [0, 0, 100, 20], "reading_order": 0},
+            {"bbox": [0, 30, 100, 50], "reading_order": 1},
+            {"bbox": [0, 60, 100, 80], "reading_order": 2},
+        ]
+        reversed_order = [
+            {"bbox": [0, 60, 100, 80], "reading_order": 0},
+            {"bbox": [0, 30, 100, 50], "reading_order": 1},
+            {"bbox": [0, 0, 100, 20], "reading_order": 2},
+        ]
+        reversed_matches = [
+            {"reference_index": 0, "prediction_index": 2, "bbox_iou": 1.0},
+            {"reference_index": 1, "prediction_index": 1, "bbox_iou": 1.0},
+            {"reference_index": 2, "prediction_index": 0, "bbox_iou": 1.0},
+        ]
+        correct_matches = [
+            {"reference_index": i, "prediction_index": i, "bbox_iou": 1.0}
+            for i in range(3)
+        ]
+        good = reading_order_metrics(reference, correct, correct_matches)
+        bad = reading_order_metrics(reference, reversed_order, reversed_matches)
+
+        self.assertEqual(good["accuracy"], 1.0)
+        self.assertEqual(good["concordant_pairs"], 3)
+        self.assertEqual(bad["accuracy"], 0.0)
+        self.assertEqual(bad["discordant_pairs"], 3)
+        self.assertEqual(line_detection_metrics(reference, reversed_order)["f1"], 1.0)
+
+    def test_reading_order_metrics_report_unavailable_for_one_line(self):
+        result = reading_order_metrics(
+            [{"bbox": [0, 0, 100, 20]}],
+            [{"bbox": [0, 0, 100, 20]}],
+            [{"reference_index": 0, "prediction_index": 0}],
+        )
+        self.assertEqual(result["status"], "not_available")
+        self.assertIsNone(result["accuracy"])
+        self.assertEqual(result["matched_lines"], 1)
 
     def test_line_detection_f1_counts_missed_and_extra_lines(self):
         reference = [
