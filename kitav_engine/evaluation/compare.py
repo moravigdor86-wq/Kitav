@@ -230,7 +230,7 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
             "source": f"{source}.predictions",
             "lines": lines,
             "coverage_complete": (
-                container.get("status", "success") == "success"
+                container.get("status") == "success"
                 and len(lines) == len(raw)
             ),
             "ignored_records_without_geometry": len(raw) - len(lines),
@@ -249,7 +249,7 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
             "lines": lines,
             "coverage_complete": (
                 isinstance(r4d, dict)
-                and r4d.get("status", "success") == "success"
+                and r4d.get("status") == "success"
                 and len(lines) == len(raw_r4d_lines)
             ),
             "ignored_records_without_geometry": len(raw_r4d_lines) - len(lines),
