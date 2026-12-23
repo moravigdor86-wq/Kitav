@@ -1029,6 +1029,102 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(result["line_detection"]["f1"], 1.0)
         self.assertEqual(result["line_detection"]["reading_order"]["accuracy"], 0.0)
 
+    def test_html_document_ocr_rates_are_rendered_from_top_level_metrics(self):
+        reference = {
+            "human_verified": True,
+            "text": "אבג",
+            "lines": [{"bbox": [0, 0, 100, 20]}],
+        }
+        engines = {
+            "heocr": {"whole_page": {"text": "א"}},
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        page = _render_html_report({"multi_engine_benchmark": benchmark})
+
+        self.assertIn("66.67%", page)
+        self.assertIn("0.00%", page)
+        self.assertNotIn("CER</th><th>WER</th>", page)
+
+    def test_success_status_does_not_hide_missing_segmentation_geometry(self):
+        reference = {
+            "human_verified": True,
+            "text": "ראשון שני",
+            "lines": [
+                {"bbox": [0, 0, 100, 20]},
+                {"bbox": [0, 30, 100, 50]},
+            ],
+        }
+        engines = {
+            "kitav_hybrid_segmentation": {
+                "status": "success",
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20]},
+                    {"id": "missing_box"},
+                ],
+            },
+            "kitav_local_segmentation": {
+                "status": "success",
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20]},
+                    {"bbox": [0, 30, 100, 50]},
+                ],
+            },
+            "r4d": {
+                "status": "success",
+                "geometry": {
+                    "lines": [
+                        {"bbox": [0, 0, 100, 20]},
+                        {"id": "missing_geometry"},
+                    ],
+                },
+            },
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        hybrid = benchmark["line_detection_engines"]["kitav_hybrid"]
+        r4d = benchmark["line_detection_engines"]["r4d_geometry"]
+        self.assertFalse(hybrid["coverage_complete"])
+        self.assertFalse(r4d["coverage_complete"])
+        self.assertEqual(hybrid["ignored_records_without_geometry"], 1)
+        self.assertEqual(r4d["ignored_records_without_geometry"], 1)
+        self.assertEqual(
+            benchmark["rankings"]["line_detection_by_highest_f1"],
+            ["kitav_local"],
+        )
+
+    def test_extra_malformed_ocr_line_record_makes_coverage_incomplete(self):
+        reference = {
+            "human_verified": True,
+            "text": "ברוך הבא",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "text": "ברוך"},
+                {"bbox": [0, 30, 100, 50], "text": "הבא"},
+            ],
+        }
+        engines = {
+            "heocr": {
+                "line_evaluation_complete": True,
+                "line_count_supplied": 2,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "ברוך"},
+                    {"status": "success", "bbox": [0, 30, 100, 50], "text": "הבא"},
+                    {"status": "error", "text": ""},
+                ],
+                "text_from_line_crops": "ברוך\nהבא",
+            },
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        item = benchmark["ocr_line_engines"]["heocr_line_crops"]
+
+        self.assertFalse(item["coverage_complete"])
+        self.assertNotIn("heocr_line_crops", benchmark["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
     def test_document_evaluation_omits_private_text_from_result(self):
         reference = {"text": "תמלול אמת", "lines": [[0, 0, 100, 20]]}
         prediction = {"text": "תמלול שגוי", "lines": [[0, 0, 90, 20]]}
