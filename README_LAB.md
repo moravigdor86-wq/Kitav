@@ -19,7 +19,7 @@ python -m pytest -q
 python -m compileall -q .
 ```
 
-GitHub Actions runs the synthetic suite on Ubuntu and Windows. WSL shell scripts are syntax-checked on Ubuntu. CI does not download OCR weights or claim recognition accuracy.
+GitHub Actions runs the synthetic suite on Ubuntu and Windows. WSL shell scripts are syntax-checked on Ubuntu. A separate HeOCR 0.4.23 runtime job on Python 3.14 (Ubuntu and Windows) also loads and executes the bundled handwriting line reader on an invented synthetic line image. This verifies model/runtime compatibility only; it does not measure handwriting accuracy or process user documents.
 
 The doctor command stores a local JSON environment report under `results/doctor/` by default. During HeOCR runs, Kitav tests Tesseract's TSV capability. If `configs/tsv` is absent, it builds and tests a local tessdata overlay under `models/` without modifying the system Tesseract installation. If TSV still cannot be verified, the report records the reason. Kitav's independent plain-text Tesseract path keeps text even when word-level TSV metadata fails.
 
