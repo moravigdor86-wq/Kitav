@@ -284,6 +284,10 @@ class AggregateEvaluationTests(unittest.TestCase):
             line_tp=5, line_fp=0, line_fn=0,
             heocr_line_edits=1, heocr_line_units=50,
         )
+        report["multi_engine_benchmark"]["ocr_engines"]["tesseract_page_psm_6"]["engine_metadata"] = {
+            "version": "5.3.0",
+            "hebrew_model_sha256": "a" * 64,
+        }
         result = aggregate_reports([report], ["<script>alert('x')</script>"])
         page = render_aggregate_html(result)
         self.assertIn("סיכום הערכות KITAV", page)
@@ -293,6 +297,8 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertNotIn("<script>alert", page)
         self.assertNotIn("transcript", page.lower())
         self.assertIn("מדדי CER/WER", page)
+        self.assertIn("5.3.0", page)
+        self.assertIn("hebrew_model_sha256", page)
 
         from html.parser import HTMLParser
 
