@@ -99,6 +99,104 @@ class HeOCRWorkerTests(unittest.TestCase):
             )
             self.assertFalse((tessdata / "configs").exists())
 
+    def test_native_tsv_config_is_probed_before_it_is_trusted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tessdata = root / "tessdata"
+            (tessdata / "configs").mkdir(parents=True)
+            (tessdata / "configs" / "tsv").write_text("tessedit_create_tsv 1\n", encoding="ascii")
+            (tessdata / "heb.traineddata").write_bytes(b"synthetic-hebrew-model")
+            overlay_root = root / "kitav" / "models" / "tesseract-tsv-overlay"
+            commands = []
+
+            def fake_run(command, **kwargs):
+                commands.append(list(command))
+                if command[-1] == "--list-langs":
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=f'List of available languages in "{tessdata}" (1):\nheb\n',
+                        stderr="",
+                    )
+                output_base = Path(command[2])
+                output_base.with_suffix(".tsv").write_text(
+                    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n",
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+                report = MODULE.prepare_tesseract_tsv_support("fake-tesseract", overlay_root)
+
+            self.assertEqual(report["status"], "ready_native")
+            self.assertEqual(report["mode"], "native")
+            self.assertEqual(report["probe_language"], "heb")
+            self.assertEqual(commands[-1][commands[-1].index("--tessdata-dir") + 1], str(tessdata))
+            self.assertFalse(overlay_root.exists())
+
+    def test_native_tsv_config_is_rejected_when_runtime_probe_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tessdata = root / "tessdata"
+            (tessdata / "configs").mkdir(parents=True)
+            (tessdata / "configs" / "tsv").write_text("tessedit_create_tsv 1\n", encoding="ascii")
+            (tessdata / "heb.traineddata").write_bytes(b"synthetic-hebrew-model")
+
+            def fake_run(command, **kwargs):
+                if command[-1] == "--list-langs":
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=f'List of available languages in "{tessdata}" (1):\nheb\n',
+                        stderr="",
+                    )
+                return SimpleNamespace(returncode=1, stdout="", stderr="TSV output unavailable")
+
+            with patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+                report = MODULE.prepare_tesseract_tsv_support(
+                    "fake-tesseract", root / "kitav" / "models" / "overlay"
+                )
+
+            self.assertEqual(report["status"], "native_probe_failed")
+            self.assertIn("TSV output unavailable", report["detail"])
+
+    def test_overlay_refreshes_same_size_same_timestamp_model_when_hash_changes(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tessdata = root / "tessdata"
+            tessdata.mkdir()
+            source_model = tessdata / "heb.traineddata"
+            source_model.write_bytes(b"model-one")
+            overlay_root = root / "kitav" / "models" / "tesseract-tsv-overlay"
+
+            def fake_run(command, **kwargs):
+                if command[-1] == "--list-langs":
+                    return SimpleNamespace(
+                        returncode=0,
+                        stdout=f'List of available languages in "{tessdata}" (1):\nheb\n',
+                        stderr="",
+                    )
+                output_base = Path(command[2])
+                output_base.with_suffix(".tsv").write_text(
+                    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n",
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+                first = MODULE.prepare_tesseract_tsv_support("fake-tesseract", overlay_root)
+                self.assertEqual(first["status"], "ready_overlay")
+                copied_model = Path(first["overlay_dir"]) / "heb.traineddata"
+                self.assertEqual(copied_model.read_bytes(), b"model-one")
+
+                source_model.write_bytes(b"model-two")
+                old_stat = copied_model.stat()
+                os.utime(source_model, ns=(old_stat.st_atime_ns, old_stat.st_mtime_ns))
+                second = MODULE.prepare_tesseract_tsv_support("fake-tesseract", overlay_root)
+
+            self.assertEqual(second["status"], "ready_overlay")
+            self.assertEqual(copied_model.read_bytes(), b"model-two")
+
     def test_whole_page_and_all_line_crops_are_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
