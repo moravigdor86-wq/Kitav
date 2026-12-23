@@ -124,11 +124,53 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
         if not source.is_dir():
             return {"status": "tessdata_directory_missing", "detail": str(source)}
 
+        def probe_tsv(tessdata_dir: Path, language: str) -> tuple[bool, str]:
+            """Run Tesseract's TSV renderer against a local blank image."""
+            with tempfile.TemporaryDirectory(prefix="kitav-tesseract-tsv-") as temporary:
+                temporary_path = Path(temporary)
+                image_path = temporary_path / "probe.pgm"
+                image_path.write_text(
+                    "P2\n16 16\n255\n" + " ".join(["255"] * 256) + "\n",
+                    encoding="ascii",
+                )
+                output_base = temporary_path / "probe"
+                try:
+                    probe = subprocess.run(
+                        [
+                            str(tesseract_path), str(image_path), str(output_base),
+                            "--tessdata-dir", str(tessdata_dir), "-l", language,
+                            "--psm", "6", "tsv",
+                        ],
+                        capture_output=True, text=True, encoding="utf-8",
+                        errors="replace", timeout=30,
+                    )
+                except Exception as exc:
+                    return False, f"{type(exc).__name__}: {exc}"
+                tsv_output = output_base.with_suffix(".tsv")
+                if probe.returncode != 0 or not tsv_output.is_file():
+                    detail = ((probe.stderr or "") + "\n" + (probe.stdout or ""))[-1600:]
+                    return False, detail or f"Tesseract exited with code {probe.returncode} without TSV output."
+                if not tsv_output.read_text(encoding="utf-8-sig", errors="replace").lstrip().startswith("level\t"):
+                    return False, "Tesseract created a TSV file but its header is missing or invalid."
+                return True, ""
+
         native_tsv = source / "configs" / "tsv"
         if native_tsv.is_file():
+            languages = sorted(path.stem for path in source.glob("*.traineddata"))
+            if not languages:
+                return {"status": "native_has_no_language_models", "detail": str(source)}
+            test_language = "heb" if "heb" in languages else ("eng" if "eng" in languages else languages[0])
+            ready, detail = probe_tsv(source, test_language)
+            if not ready:
+                return {
+                    "status": "native_probe_failed",
+                    "detail": detail,
+                    "tessdata_dir": str(source),
+                }
             return {
                 "status": "ready_native", "mode": "native",
                 "tessdata_dir": str(source), "tsv_config": "present",
+                "probe_language": test_language,
             }
 
         overlay_root.mkdir(parents=True, exist_ok=True)
@@ -142,8 +184,7 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
             try:
                 stale = (
                     not target_model.is_file()
-                    or target_model.stat().st_size != source_model.stat().st_size
-                    or target_model.stat().st_mtime_ns < source_model.stat().st_mtime_ns
+                    or _hash(target_model) != _hash(source_model)
                 )
                 if stale:
                     shutil.copy2(source_model, target_model)
@@ -173,28 +214,13 @@ def prepare_tesseract_tsv_support(tesseract_path: str | None, overlay_root: Path
         test_language = "heb" if "heb" in languages else ("eng" if "eng" in languages else languages[0])
 
         # Exercise the exact output format before exposing the overlay to HeOCR.
-        with tempfile.TemporaryDirectory(prefix="kitav-tesseract-tsv-") as temporary:
-            temporary_path = Path(temporary)
-            image_path = temporary_path / "probe.pgm"
-            image_path.write_text(
-                "P2\n16 16\n255\n" + " ".join(["255"] * 256) + "\n",
-                encoding="ascii",
-            )
-            output_base = temporary_path / "probe"
-            probe = subprocess.run(
-                [
-                    str(tesseract_path), str(image_path), str(output_base),
-                    "--tessdata-dir", str(overlay), "-l", test_language, "--psm", "6", "tsv",
-                ],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-            )
-            tsv_output = output_base.with_suffix(".tsv")
-            if probe.returncode != 0 or not tsv_output.is_file():
-                return {
-                    "status": "overlay_probe_failed",
-                    "detail": ((probe.stderr or "") + "\n" + (probe.stdout or ""))[-1600:],
-                    "overlay_dir": str(overlay),
-                }
+        ready, detail = probe_tsv(overlay, test_language)
+        if not ready:
+            return {
+                "status": "overlay_probe_failed",
+                "detail": detail,
+                "overlay_dir": str(overlay),
+            }
 
         return {
             "status": "ready_overlay", "mode": "local_overlay",
