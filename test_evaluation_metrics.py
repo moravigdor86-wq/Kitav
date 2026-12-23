@@ -241,6 +241,17 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(partial["status"], "partial_identity")
         self.assertFalse(partial["same_source_verified"])
 
+    def test_computed_reference_hash_must_match_pasted_expected_run_hash(self):
+        reference = {
+            "image": {
+                "sha256": "a" * 64,
+                "expected_sha256_from_lab": "b" * 64,
+            },
+        }
+        prediction = {"sample": {"sha256": "a" * 64}}
+        with self.assertRaisesRegex(ValueError, "does not match the expected hash copied"):
+            _check_source_identity(reference, prediction)
+
     def test_reference_dimensions_must_match_oriented_run_dimensions(self):
         reference = {
             "image": {"sha256": "e" * 64, "width": 1200, "height": 1600},
