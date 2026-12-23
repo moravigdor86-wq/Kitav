@@ -176,6 +176,35 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertEqual(result["ocr_engines"], {})
         self.assertFalse(result["documents"][0]["included_in_aggregate_metrics"])
 
+    def test_cli_uses_parent_folder_names_for_repeated_evaluation_json_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = []
+            for page_name in ("page_a", "page_b"):
+                folder = root / page_name
+                folder.mkdir()
+                path = folder / "evaluation.json"
+                path.write_text(
+                    json.dumps(_report(
+                        human_verified=True, chars=20,
+                        tesseract_edits=0, tesseract_units=20,
+                        line_tp=2, line_fp=0, line_fn=0,
+                        heocr_line_edits=0, heocr_line_units=20,
+                    )),
+                    encoding="utf-8",
+                )
+                paths.append(path)
+
+            stdout = StringIO()
+            with redirect_stdout(stdout):
+                result = aggregate_main([*(str(path) for path in paths), "--output", str(root / "aggregate.json")])
+
+            self.assertEqual(result, 0)
+            payload = json.loads((root / "aggregate.json").read_text(encoding="utf-8"))
+            self.assertEqual([item["name"] for item in payload["documents"]], [
+                "page_a/evaluation", "page_b/evaluation",
+            ])
+
     def test_duplicate_source_images_are_rejected(self):
         first = _report(
             human_verified=True, chars=100,
