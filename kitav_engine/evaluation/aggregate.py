@@ -383,7 +383,10 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         reports = [_read_report(path) for path in args.reports]
-        result = aggregate_reports(reports, [path.stem for path in args.reports])
+        result = aggregate_reports(
+            reports,
+            [f"{path.parent.name}/{path.stem}" if path.parent.name else path.stem for path in args.reports],
+        )
     except (TypeError, ValueError) as exc:
         parser.error(str(exc))
 
