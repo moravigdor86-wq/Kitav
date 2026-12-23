@@ -261,6 +261,37 @@ class AggregateEvaluationTests(unittest.TestCase):
         self.assertIn("סדר קריאה", page)
         self.assertIn("66.67%", page)
 
+    def test_all_partial_segmentation_pages_have_no_aggregate_f1(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=5, line_fp=2, line_fn=5,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=4, line_fp=3, line_fn=6,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+        ]
+        for report in reports:
+            report["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["coverage_complete"] = False
+
+        result = aggregate_reports(reports, ["partial_a", "partial_b"])
+        item = result["line_detection_engines"]["kitav_local"]
+
+        self.assertEqual(item["pages_present"], 2)
+        self.assertEqual(item["pages_full_coverage"], 0)
+        self.assertEqual(item["pages_partial"], 2)
+        self.assertIsNone(item["f1"])
+        self.assertIsNone(item["precision"])
+        self.assertNotIn("kitav_local", result["rankings"]["line_detection_by_highest_f1"])
+        page = render_aggregate_html(result)
+        self.assertIn("לא זמין", page)
+        self.assertIn("חלקיים: 2", page)
+
     def test_partial_segmentation_pages_remain_visible_but_are_not_aggregated_or_ranked(self):
         reports = [
             _report(
