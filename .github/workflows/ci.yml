@@ -110,16 +110,3 @@ jobs:
           python -m pip install --prefer-binary "heocr==0.4.23" "opencv-python-headless>=4.10,<5"
       - name: Verify the extraction API and bundled handwriting model
         run: python engines/verify_heocr_runtime.py
-      - name: Prepare one-off HeOCR wheelhouse for private local validation
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[kitav-heocr-offline-bundle]') && runner.os == 'Linux'
-        run: |
-          mkdir -p kitav-heocr-offline-bundle/wheelhouse
-          python -m pip download --only-binary=:all: --prefer-binary --dest kitav-heocr-offline-bundle/wheelhouse "heocr==0.4.23" "opencv-python-headless>=4.10,<5"
-          python -c "import hashlib,json,pathlib,sys; root=pathlib.Path('kitav-heocr-offline-bundle'); files=[p for p in root.rglob('*') if p.is_file()]; manifest={'python':sys.version,'files':[{'path':p.relative_to(root).as_posix(),'size_bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}; (root/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')"
-      - name: Upload one-off HeOCR wheelhouse
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[kitav-heocr-offline-bundle]') && runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: kitav-heocr-wheelhouse-py313-linux-${{ github.sha }}
-          path: kitav-heocr-offline-bundle/
-          retention-days: 1
