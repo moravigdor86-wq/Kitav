@@ -138,7 +138,8 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
         ),
         include_empty=(
             heocr.get("line_evaluation_complete") is True
-            and int(heocr.get("line_count_supplied") or 0) > 0
+            and _has_complete_line_geometry(heocr.get("line_reads"), heocr.get("line_count_supplied"))
+            and not heocr.get("line_segmentation_error")
         ),
     )
     whole_page = heocr.get("whole_page")
@@ -160,9 +161,9 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
             coverage_complete=_has_complete_line_geometry(
                 r4d_reads, heocr.get("r4d_line_count_supplied")
             ) and not heocr.get("r4d_line_read_error"),
-            include_empty=len(r4d_reads) > 0 and _has_complete_line_geometry(
+            include_empty=_has_complete_line_geometry(
                 r4d_reads, heocr.get("r4d_line_count_supplied")
-            ),
+            ) and not heocr.get("r4d_line_read_error"),
         )
 
     for psm in (6, 4):
@@ -195,7 +196,6 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
             ),
             include_empty=(
                 tesseract.get("line_evaluation_complete", False) is True
-                and int(tesseract.get("line_count_detected") or 0) > 0
                 and _has_complete_line_geometry(
                     tesseract_line_rows, tesseract.get("line_count_detected")
                 )
@@ -332,7 +332,9 @@ def _collect_ocr_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str,
             if isinstance(row, dict)
             and (row.get("bbox") is not None or row.get("polygon") is not None)
         ]
-        if usable:
+        if usable or coverage_complete:
+            # A fully completed zero-line run is still a meaningful prediction:
+            # every human-reference line was missed by the segmentation route.
             candidates[key] = {
                 "source": source,
                 "lines": usable,
