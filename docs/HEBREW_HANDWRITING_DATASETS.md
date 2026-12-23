@@ -80,8 +80,12 @@ collected from hand-filled forms. It is not a line/page transcription corpus.
 It may be useful for a separate character-classification experiment, but it
 cannot validate word recognition, line segmentation, or reading order.
 
-Check the exact version licence and its no-derivatives terms before any
-transformation or redistribution. Do not mix it into the modern line benchmark.
+The TC-11 listing for HHD_v0.1 shows a CC BY-ND 3.0 licence. Confirm the
+licence attached to the exact Zenodo v0.2 archive before use; do not assume that
+the version's terms are identical. Treat the character images as a separate
+character-classification resource, and do not transform or redistribute them
+unless the applicable licence permits it. Do not mix this set into the modern
+line benchmark.
 
 ## Synthetic development data: DiffusionPen Hebrew Handwriting
 
