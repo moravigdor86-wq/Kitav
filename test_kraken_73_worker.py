@@ -37,7 +37,7 @@ class Kraken73WorkerManifestTests(unittest.TestCase):
         payload, rows = load_line_manifest(manifest, self.root)
         self.assertEqual(payload["source_sha256"], "a" * 64)
         self.assertEqual([row["index"] for row in rows], [1, 2])
-        self.assertEqual(rows[0]["crop_path"], self.root / "crops" / "line1.png")
+        self.assertEqual(rows[0]["crop_path"], (self.root / "crops" / "line1.png").resolve())
 
     def test_manifest_rejects_paths_outside_the_kitav_root(self):
         with tempfile.TemporaryDirectory() as outside_directory:
