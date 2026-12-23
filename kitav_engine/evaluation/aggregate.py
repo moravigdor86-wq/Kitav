@@ -257,7 +257,8 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         if len(thresholds) != 1:
             raise ValueError(f"line IoU threshold differs between reports for engine {key}")
         threshold = next(iter(thresholds))
-        full = [item for item in items if item.get("coverage_complete", True) is True]
+        # Missing coverage metadata is unknown, not proof of a complete run.
+        full = [item for item in items if item.get("coverage_complete") is True]
         line_results[key] = {
             "source": items[0].get("source"),
             "engine_metadata": items[0].get("engine_metadata"),
