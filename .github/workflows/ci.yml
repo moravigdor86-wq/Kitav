@@ -39,6 +39,21 @@ jobs:
           python -c "import tarfile; tarfile.open('kitav-source-ci.tar.xz', 'r:xz').extractall(path='.', filter='data')"
       - name: Prepare cross-platform test paths
         run: python ci_overrides/prepare_ci.py
+      - name: Validate PowerShell syntax (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path . -Filter *.ps1 -Recurse
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List * | Out-String | Write-Host
+              throw "PowerShell syntax validation failed: $($file.FullName)"
+            }
+            Write-Host "PowerShell syntax OK: $($file.FullName)"
+          }
       - name: Install synthetic test dependencies
         run: |
           python -m pip install --upgrade pip
