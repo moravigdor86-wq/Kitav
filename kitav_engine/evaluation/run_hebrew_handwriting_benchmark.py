@@ -323,21 +323,22 @@ th{{background:#f8fafc;position:sticky;top:0}}
 <div class="card"><div class="muted">פלטים ריקים</div><div class="value">{report.get('blank_outputs', 0)}</div></div>
 <div class="card"><div class="muted">שגיאות קריאה/חיתוך</div><div class="value">{int(report.get('read_errors', 0)) + int(report.get('crop_or_dataset_errors', 0))}</div></div>
 </div></section>
-<section><h2>מדדים — כולל פלטים ריקים ושגיאות</h2>
+<section><h2>מדדי השוואה — ללא פלטים ריקים ושגיאות</h2>
 <div class="grid">
-<div class="card"><div class="muted">CER חציוני</div><div class="value">{percent(all_metrics.get('median_cer'))}</div></div>
+<div class="card"><div class="muted">CER חציוני</div><div class="value">{percent(nonblank_metrics.get('median_cer'))}</div></div>
+<div class="card"><div class="muted">CER מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_cer'))}</div></div>
+<div class="card"><div class="muted">WER חציוני</div><div class="value">{percent(nonblank_metrics.get('median_wer'))}</div></div>
+<div class="card"><div class="muted">WER מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_wer'))}</div></div>
+<div class="card"><div class="muted">כיסוי מילים מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_word_coverage'))}</div></div>
+</div>
+<p class="muted">מתאים להשוואת קריאה בשורות שנקראו. מספר הפלטים הריקים והשגיאות מוצג בנפרד למעלה.</p></section>
+<section><h2>מדדי כלל הדגימות — כולל פלטים ריקים ושגיאות</h2>
+<div class="grid">
 <div class="card"><div class="muted">CER מיקרו</div><div class="value">{percent(all_metrics.get('micro_cer'))}</div></div>
-<div class="card"><div class="muted">WER חציוני</div><div class="value">{percent(all_metrics.get('median_wer'))}</div></div>
 <div class="card"><div class="muted">WER מיקרו</div><div class="value">{percent(all_metrics.get('micro_wer'))}</div></div>
 <div class="card"><div class="muted">כיסוי מילים מיקרו</div><div class="value">{percent(all_metrics.get('micro_word_coverage'))}</div></div>
 </div>
-<p class="muted">CER/WER הם שיעורי שגיאה — נמוך יותר טוב. אלה אינם אחוזי דיוק.</p></section>
-<section><h2>מדדים משלימים — ללא פלטים ריקים ושגיאות</h2>
-<div class="grid">
-<div class="card"><div class="muted">CER מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_cer'))}</div></div>
-<div class="card"><div class="muted">WER מיקרו</div><div class="value">{percent(nonblank_metrics.get('micro_wer'))}</div></div>
-</div>
-<p class="muted">מדדים אלה משלימים בלבד ואינם מחליפים את המדדים הכוללים.</p></section>
+<p class="muted">מדדים אלה מענישים גם שורות ריקות ושגיאות, כדי להציג את השפעת הכשלים על כלל המאגר.</p></section>
 <section><h2>פירוט לפי שורה</h2>
 <div class="wrap"><table><thead><tr><th>דגימה</th><th>שורה</th><th>מצב</th><th>CER</th><th>WER</th><th>כיסוי מילים</th><th>ביטחון המודל</th></tr></thead>
 <tbody>{''.join(rows) or '<tr><td colspan="7">לא נמצאו שורות להערכה</td></tr>'}</tbody></table></div>
