@@ -881,13 +881,20 @@ def _render_html_report(result: dict[str, Any]) -> str:
         for key, item in (benchmark.get("line_detection_engines") or {}).items():
             if not isinstance(item, dict) or "f1" not in item:
                 continue
+            order = item.get("reading_order") if isinstance(item.get("reading_order"), dict) else {}
+            order_cell = (
+                f"<td>{float(order['accuracy']) * 100:.2f}%</td>"
+                if order.get("accuracy") is not None
+                else '<td class="muted">לא זמין</td>'
+            )
             line_rows.append(
                 "<tr>"
                 f"<td>{esc(key)}</td>"
                 f"<td>{float(item.get('precision', 0)) * 100:.2f}%</td>"
                 f"<td>{float(item.get('recall', 0)) * 100:.2f}%</td>"
                 f"<td><b>{float(item.get('f1', 0)) * 100:.2f}%</b></td>"
-                f"<td>{count(item.get('true_positive'))} / {count(item.get('false_positive'))} / {count(item.get('false_negative'))}</td>"
+                + order_cell
+                + f"<td>{count(item.get('true_positive'))} / {count(item.get('false_positive'))} / {count(item.get('false_negative'))}</td>"
                 f"<td>{'מלא' if item.get('coverage_complete') else 'חלקי'}</td>"
                 f"<td class='muted'>{esc(item.get('source', ''))}</td>"
                 f"<td class='muted'>{configuration_label(item)}</td>"
@@ -896,8 +903,8 @@ def _render_html_report(result: dict[str, Any]) -> str:
         sections.append(
             '<section><h2>השוואת חלוקת שורות</h2>'
             '<p class="hint">P / R / F1 מוצגים כאחוזים. העמודה האחרונה: זיהויים נכונים / עודפים / חסרים.</p>'
-            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>TP / FP / FN</th><th>כיסוי</th><th>מקור</th><th>תצורת מנוע ומודלים</th></tr></thead>'
-            f'<tbody>{"".join(line_rows) or "<tr><td colspan=8>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
+            '<table><thead><tr><th>מנוע</th><th>Precision</th><th>Recall</th><th>F1</th><th>סדר קריאה</th><th>TP / FP / FN</th><th>כיסוי</th><th>מקור</th><th>תצורת מנוע ומודלים</th></tr></thead>'
+            f'<tbody>{"".join(line_rows) or "<tr><td colspan=9>אין תוצאות חלוקה זמינות</td></tr>"}</tbody></table>'
             '</section>'
         )
 
@@ -972,6 +979,7 @@ def _render_html_report(result: dict[str, Any]) -> str:
             ("זיהוי טקסט בעמוד", "ocr_by_lowest_cer_then_wer"),
             ("זיהוי טקסט לפי שורה", "line_ocr_by_lowest_cer_then_wer"),
             ("חלוקת שורות", "line_detection_by_highest_f1"),
+            ("סדר קריאה", "reading_order_by_highest_accuracy"),
         ):
             values = rankings.get(key, [])
             rank_items.append(f"<li><b>{esc(label)}:</b> {esc(' ← '.join(values) if values else 'אין דירוג זמין')}</li>")
