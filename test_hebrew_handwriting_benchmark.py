@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw
 
-from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows
+from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows, write_html_report
 
 
 class FakeReader:
@@ -44,6 +46,15 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
         self.assertNotIn("ספר", serialized)
         self.assertNotIn("writer_gender", serialized)
         self.assertNotIn("user_id", serialized)
+
+        with TemporaryDirectory() as temporary:
+            html_path = Path(temporary) / "report.html"
+            write_html_report(result, html_path)
+            html_report = html_path.read_text(encoding="utf-8")
+            self.assertIn("CER מיקרו", html_report)
+            self.assertIn("פלט ריק", html_report)
+            self.assertNotIn("שלום", html_report)
+            self.assertNotIn("writer_gender", html_report)
 
     def test_pages_config_crops_each_gold_line_in_page_coordinates(self):
         page = Image.new("RGB", (100, 60), "white")
