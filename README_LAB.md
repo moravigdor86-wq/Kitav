@@ -39,7 +39,7 @@ The image is copied into a local-only workspace. Do not upload personal samples 
 ## Engine isolation
 
 - Local Kitav segmentation lives under `kitav_engine/segmentation_lab`.
-- HeOCR runs in its own Windows Python environment.
+- HeOCR 0.4.23 runs in its own Windows Python environment. The installer performs a local synthetic-line ONNX inference check before downloading the optional page segmenter.
 - Kraken runs in Linux/WSL2.
 - Private/unpublished R4d/A1/R3h weights are explicitly not downloadable from archived DOI references.
 - Public Kraken baseline metadata is documented in `kitav_engine/public_kraken_baselines.json`; no model weights are committed.
