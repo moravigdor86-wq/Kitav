@@ -136,9 +136,9 @@ def _collect_ocr_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any]
     r4d_reads = heocr.get("r4d_line_reads")
     if isinstance(r4d_reads, list):
         r4d_text = "\n".join(
-            str(row.get("text") or "")
+            (str(row.get("text") or "") if row.get("status") == "success" else "")
             for row in r4d_reads
-            if isinstance(row, dict) and row.get("status") == "success"
+            if isinstance(row, dict)
         )
         add(
             "heocr_on_r4d_crops", "heocr.r4d_line_reads", r4d_text,
