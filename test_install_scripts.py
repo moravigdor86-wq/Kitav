@@ -7,15 +7,15 @@ ROOT = Path(__file__).resolve().parent
 class InstallScriptTests(unittest.TestCase):
     def test_native_windows_installer_does_not_install_kraken(self):
         script=(ROOT/'scripts'/'install_engines.ps1').read_text(encoding='utf-8-sig')
-        self.assertIn('heocr-0.4.22-py3-none-any.whl',script)
+        self.assertIn('heocr-0.4.23-py3-none-any.whl',script)
         self.assertIn('WSL2',script)
         self.assertNotIn('pip install --prefer-binary --timeout 120 --retries 4 -r requirements-r4d-lab.txt',script)
         self.assertNotIn("'.venv-r4d\\Scripts\\python.exe'",script)
 
     def test_heocr_installer_pins_wheel_and_prepares_offline_models(self):
         script=(ROOT/'scripts'/'install_engines.ps1').read_text(encoding='utf-8-sig')
-        self.assertIn('heocr-0.4.22-py3-none-any.whl',script)
-        self.assertIn('781af977e1c5015eb5e02061becacfc8e2db95867e55e30b817e4e4e4e6385a6',script)
+        self.assertIn('heocr-0.4.23-py3-none-any.whl',script)
+        self.assertIn('8b904cd830576dd9b13540e0e820bd587fd2f42fc509483148a43578a02928ed',script)
         self.assertIn('opencv-python-headless>=4.10,<5',script)
         self.assertIn('HEOCR_MODELS',script)
         self.assertIn('heocr-seg-handwriting-onnx-v1.onnx',script)
