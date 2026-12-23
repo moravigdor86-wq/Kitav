@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from lab import select_line_entries
+from lab import join_ordered_line_text, select_line_entries
 
 
 class TesseractLineSelectionTests(unittest.TestCase):
@@ -22,6 +22,15 @@ class TesseractLineSelectionTests(unittest.TestCase):
         entries = [{"id": f"line_{index}"} for index in range(3)]
         self.assertEqual(select_line_entries(entries, 0), entries)
         self.assertEqual(select_line_entries(entries, -1), entries)
+
+    def test_failed_attempts_keep_blank_lines_in_reading_order(self):
+        records = [
+            {"index": 3, "status": "success", "text": "שלישי"},
+            {"index": 1, "status": "error", "text": ""},
+            {"index": 2, "status": "success", "text": "שני"},
+            {"error": "segmentation failed"},
+        ]
+        self.assertEqual(join_ordered_line_text(records), "\nשני\nשלישי")
 
     def test_empty_input_is_safe(self):
         self.assertEqual(select_line_entries([]), [])
