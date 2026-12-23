@@ -45,7 +45,7 @@ def test_hebrew_benchmark_runner_documents_access_and_keeps_reports_transcript_f
     assert "metrics_including_blank_and_failed_reads" in runner
     assert "No page images, reference text, OCR text" in runner
     assert "Do not train or tune on this held-out test set." in documentation
-    assert "per-scan" in documentation
+    assert "per scan" in documentation or "per-scan" in documentation
 
 
 def test_archival_model_manifest_is_explicit_about_private_availability():
