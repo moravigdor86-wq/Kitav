@@ -208,6 +208,32 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(partial["status"], "partial_identity")
         self.assertFalse(partial["same_source_verified"])
 
+    def test_reference_dimensions_must_match_oriented_run_dimensions(self):
+        reference = {
+            "image": {"sha256": "e" * 64, "width": 1200, "height": 1600},
+        }
+        matching_run = {
+            "sample": {"sha256": "e" * 64, "width": 1200, "height": 1600},
+        }
+        result = _check_source_identity(reference, matching_run)
+        self.assertEqual(result["dimensions"]["status"], "verified_match")
+        self.assertEqual(
+            result["dimensions"]["coordinate_space"],
+            "exif_transposed_image_pixels",
+        )
+
+        rotated_dimensions = {
+            "sample": {"sha256": "e" * 64, "width": 1600, "height": 1200},
+        }
+        with self.assertRaisesRegex(ValueError, "dimensions do not match"):
+            _check_source_identity(reference, rotated_dimensions)
+
+    def test_invalid_reference_dimensions_are_rejected(self):
+        reference = {"image": {"sha256": "e" * 64, "width": True, "height": 1600}}
+        matching_run = {"sample": {"sha256": "e" * 64, "width": 1200, "height": 1600}}
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            _check_source_identity(reference, matching_run)
+
     def test_pasted_expected_hash_is_not_misreported_as_computed_identity(self):
         expected = "c" * 64
         matching_run = {"sample": {"sha256": expected, "width": 100, "height": 50}}
