@@ -159,6 +159,7 @@ class EvaluationMetricsTests(unittest.TestCase):
 
     def test_partial_segmentation_is_visible_but_excluded_from_ranking(self):
         reference = {
+            "human_verified": True,
             "text": "ראשון\nשני",
             "lines": [
                 {"bbox": [0, 0, 100, 20]},
