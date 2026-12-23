@@ -672,6 +672,36 @@ def _check_source_identity(
     sample = sample if isinstance(sample, dict) else {}
     prediction_sha = _validated_sha256(sample.get("sha256"), "prediction image SHA-256")
 
+    def dimensions(image: dict[str, Any], label: str) -> tuple[int | None, int | None]:
+        parsed = []
+        for axis in ("width", "height"):
+            raw = image.get(axis)
+            if raw is None:
+                parsed.append(None)
+                continue
+            if isinstance(raw, bool):
+                raise ValueError(f"{label} image {axis} must be a positive integer")
+            try:
+                value = int(raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{label} image {axis} must be a positive integer") from exc
+            if value <= 0 or str(value) != str(raw).strip():
+                raise ValueError(f"{label} image {axis} must be a positive integer")
+            parsed.append(value)
+        return parsed[0], parsed[1]
+
+    reference_width, reference_height = dimensions(reference_image, "reference")
+    prediction_width, prediction_height = dimensions(sample, "prediction")
+    dimensions_status = "not_available"
+    if (reference_width is not None and prediction_width is not None
+            and reference_height is not None and prediction_height is not None):
+        if (reference_width, reference_height) != (prediction_width, prediction_height):
+            raise ValueError(
+                "reference image dimensions do not match the oriented image dimensions in lab results.json; "
+                "check EXIF rotation and line-box coordinate space"
+            )
+        dimensions_status = "verified_match"
+
     if reference_sha and prediction_sha:
         if reference_sha != prediction_sha:
             raise ValueError(
@@ -717,6 +747,12 @@ def _check_source_identity(
         "reference_sha256": reference_sha,
         "expected_sha256_from_lab": expected_sha,
         "prediction_sha256": prediction_sha,
+        "dimensions": {
+            "status": dimensions_status,
+            "reference": {"width": reference_width, "height": reference_height},
+            "prediction": {"width": prediction_width, "height": prediction_height},
+            "coordinate_space": "exif_transposed_image_pixels",
+        },
         "hash_evidence": hash_evidence,
         "same_source_verified": status == "verified_match",
         "dimensions_status": "verified_match" if dimensions_verified else "not_available",
