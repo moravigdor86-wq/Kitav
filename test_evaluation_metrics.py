@@ -753,6 +753,26 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(bad["discordant_pairs"], 3)
         self.assertEqual(line_detection_metrics(reference, reversed_order)["f1"], 1.0)
 
+    def test_predicted_reading_order_ties_are_counted_as_errors(self):
+        reference = [
+            {"bbox": [0, 0, 100, 20], "reading_order": 0},
+            {"bbox": [0, 30, 100, 50], "reading_order": 1},
+        ]
+        prediction = [
+            {"bbox": [0, 0, 100, 20], "reading_order": 0},
+            {"bbox": [0, 30, 100, 50], "reading_order": 0},
+        ]
+        result = reading_order_metrics(
+            reference, prediction,
+            [
+                {"reference_index": 0, "prediction_index": 0},
+                {"reference_index": 1, "prediction_index": 1},
+            ],
+        )
+        self.assertEqual(result["predicted_ties"], 1)
+        self.assertEqual(result["comparable_pairs"], 1)
+        self.assertEqual(result["accuracy"], 0.0)
+
     def test_reading_order_metrics_report_unavailable_for_one_line(self):
         result = reading_order_metrics(
             [{"bbox": [0, 0, 100, 20]}],
