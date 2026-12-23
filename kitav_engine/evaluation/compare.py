@@ -564,6 +564,7 @@ def _benchmark_all_engines(
                 "source": candidate["source"],
                 "engine_metadata": line_configuration,
                 "coverage_complete": candidate.get("coverage_complete", True),
+                "reference_lines": len(reference_lines),
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
                 **geometry_metrics,
                 "reading_order": reading_order_metrics(
