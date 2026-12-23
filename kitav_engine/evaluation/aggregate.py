@@ -121,13 +121,19 @@ def _reading_order_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
         if int(metric.get("comparable_pairs", 0)) > 0:
             pages_with_order_pairs += 1
     comparable = concordant + discordant + predicted_ties
+    # A document with one reference line has no reading-order task. It should
+    # not dilute coverage, but every document with at least two reference lines
+    # must contribute comparable pairs before an engine receives a ranking.
+    eligible_pages = sum(int(item.get("reference_lines", 0)) >= 2 for item in items)
     return {
         "concordant_pairs": concordant,
         "discordant_pairs": discordant,
         "predicted_ties": predicted_ties,
         "reference_ties": reference_ties,
         "comparable_pairs": comparable,
+        "pages_eligible_for_order": eligible_pages,
         "pages_with_order_pairs": pages_with_order_pairs,
+        "pages_without_order_pairs": max(0, eligible_pages - pages_with_order_pairs),
         "accuracy": concordant / comparable if comparable else None,
         "aggregation": "micro_average_pairwise_order_concordance",
     }
@@ -308,6 +314,9 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             if value["pages_full_coverage"] == len(verified_benchmarks)
             and len(verified_benchmarks) > 0
             and value.get("reading_order", {}).get("accuracy") is not None
+            and value.get("reading_order", {}).get("pages_eligible_for_order", 0) > 0
+            and value.get("reading_order", {}).get("pages_with_order_pairs", 0)
+                == value.get("reading_order", {}).get("pages_eligible_for_order", 0)
         ),
         key=lambda key: -line_results[key]["reading_order"]["accuracy"],
     )
