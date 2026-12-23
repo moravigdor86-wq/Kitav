@@ -48,6 +48,33 @@ For a short compatibility run, add --max-samples 10 --fast. The full run uses
 all three reader width scales by default. --fast is not directly comparable to
 the full reader configuration.
 
+### Optional non-commercial reader comparison
+
+HeOCR 0.4.23 also contains an explicit, opt-in loader for
+heocr-reader-handwriting-nc v1.2, based on Mishkefet. It is **not** the default
+reader and is licensed **CC-BY-NC-SA-4.0 (non-commercial use only)**. Do not use
+this reader for commercial work. The weights are not included in the HeOCR wheel
+or KITAV; no model download happens automatically.
+
+In the isolated HeOCR environment, first download the five SHA-256-pinned files:
+
+~~~powershell
+.venv-heocr\Scripts\heocr.exe --download-model heocr-reader-handwriting-nc
+~~~
+
+Then run the same held-out benchmark with a separate output path:
+
+~~~powershell
+.venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --reader nc --config lines --split test --output results\hebrew_handwriting_benchmark\nc.json
+~~~
+
+The existing default remains --reader apache; run it separately with a different
+output path for an A/B comparison. Add --fast only for a quick smoke run: for the
+NC reader it reduces three inference scales to one. The JSON and HTML reports
+record the reader kind, exact model name, licence and SHA-256 hashes of every
+model file. The non-commercial model is never silently substituted for Apache.
+Do not combine results from different readers into one model ranking.
+
 The output JSON includes metrics, engine/model hashes, and sample positions only.
 It does not include image data, gold text, OCR text, writer data, or volunteer
 identifiers.

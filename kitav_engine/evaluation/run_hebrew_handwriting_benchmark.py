@@ -293,6 +293,8 @@ def write_html_report(report: dict[str, Any], output_path: Path) -> None:
     nonblank_metrics = report.get("metrics_excluding_blank_and_failed_reads", {})
     dataset = report.get("dataset", {})
     model = report.get("model", {})
+    model_label = html.escape(str(model.get("model", "")))
+    model_licence = html.escape(str(model.get("licence", "לא צוין")))
     body = f"""<!doctype html>
 <html lang="he" dir="rtl">
 <head>
@@ -315,7 +317,7 @@ th{{background:#f8fafc;position:sticky;top:0}}
 </head>
 <body><main>
 <h1>בדיקת זיהוי כתב יד עברי — KITAV</h1>
-<p class="muted">נוצר: {html.escape(str(report.get('created_utc', '')))} · {html.escape(str(dataset.get('id', '')))} · תצורה: {html.escape(str(dataset.get('config', '')))} · מודל: {html.escape(str(model.get('model', '')))}</p>
+<p class="muted">נוצר: {html.escape(str(report.get('created_utc', '')))} · {html.escape(str(dataset.get('id', '')))} · תצורה: {html.escape(str(dataset.get('config', '')))} · מודל: {model_label} · רישיון: {model_licence}</p>
 <section><h2>היקף ההרצה</h2>
 <div class="grid">
 <div class="card"><div class="muted">שורות שנבדקו</div><div class="value">{report.get('lines_evaluated', 0)}</div></div>
@@ -353,11 +355,45 @@ th{{background:#f8fafc;position:sticky;top:0}}
     output_path.write_text(body, encoding="utf-8")
 
 
-def load_reader():
-    """Load and hash-check the exact HeOCR bundled line-reader assets."""
+def load_reader(reader_kind: str = "apache"):
+    """Load one explicit, checksum-verified HeOCR line reader.
+
+    The default Apache reader ships in the HeOCR wheel. The optional NC reader
+    is never downloaded implicitly and is licensed CC-BY-NC-SA-4.0.
+    """
+    if reader_kind not in {"apache", "nc"}:
+        raise ValueError("reader_kind must be 'apache' or 'nc'")
+
     version = importlib.metadata.version("heocr")
     if version != "0.4.23":
         raise RuntimeError(f"Expected HeOCR 0.4.23 in the isolated environment; found {version}")
+
+    if reader_kind == "nc":
+        try:
+            from heocr.ocr.handwriting_nc import load as load_nc_reader, primary_pin
+            nc_reader, tool, pins = load_nc_reader()
+        except Exception as exc:
+            raise RuntimeError(
+                "The optional non-commercial handwriting reader is unavailable or failed its SHA-256 checks. "
+                "Install it explicitly in the HeOCR environment with "
+                "'heocr --download-model heocr-reader-handwriting-nc'. "
+                "Its model licence is CC-BY-NC-SA-4.0 (non-commercial use only)."
+            ) from exc
+        primary_sha = primary_pin(pins).removeprefix("sha256:")
+        return nc_reader, {
+            "package": "HeOCR",
+            "version": version,
+            "model": tool,
+            "reader_kind": "nc",
+            "licence": getattr(nc_reader, "licence", "CC-BY-NC-SA-4.0"),
+            "sha256": primary_sha,
+            "files_sha256": {
+                name: value.removeprefix("sha256:")
+                for name, value in sorted(pins.items())
+            },
+            "inference_provider": "CPUExecutionProvider",
+        }
+
     from heocr import models
     from heocr.ocr.handwriting_lines import ALPHABET_SHA256, PRIORS_SHA256
     from heocr.ocr.handwriting_reader import HandwritingLineReader
@@ -376,9 +412,22 @@ def load_reader():
         "package": "HeOCR",
         "version": version,
         "model": model.public_id,
+        "reader_kind": "apache",
+        "licence": model.licence,
         "sha256": model.sha256,
         "inference_provider": "CPUExecutionProvider",
     }
+
+
+def configure_fast_reader(reader: Any, reader_kind: str) -> None:
+    """Use one recognition scale for a quick smoke run, without changing the model."""
+    if reader_kind == "nc":
+        inner_reader = getattr(reader, "reader", None)
+        if inner_reader is None or not hasattr(inner_reader, "tta"):
+            raise TypeError("The NC reader does not expose its test-time augmentation setting")
+        inner_reader.tta = 1
+    else:
+        reader.scales = (1.0,)
 
 
 def load_huggingface_dataset(dataset_id: str, config: str, split: str):
@@ -400,6 +449,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset", default=DEFAULT_DATASET)
     parser.add_argument("--config", choices=SUPPORTED_CONFIGS, default="lines")
     parser.add_argument("--split", default="test")
+    parser.add_argument(
+        "--reader", choices=("apache", "nc"), default="apache",
+        help="apache: bundled HeOCR reader (default); nc: separately downloaded non-commercial reader (CC-BY-NC-SA-4.0).",
+    )
     parser.add_argument("--max-samples", type=int, help="Optional short smoke run; omit for the full split.")
     parser.add_argument("--fast", action="store_true", help="Use only width scale 1.0 (faster, not full model search).")
     parser.add_argument("--output", type=Path, default=Path("results/hebrew_handwriting_benchmark/report.json"))
@@ -410,9 +463,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--max-samples must be positive")
 
     dataset = load_huggingface_dataset(args.dataset, args.config, args.split)
-    reader, model_info = load_reader()
+    reader, model_info = load_reader(args.reader)
     if args.fast:
-        reader.scales = (1.0,)
+        configure_fast_reader(reader, args.reader)
 
     report = evaluate_rows(dataset, reader, config=args.config, max_samples=args.max_samples)
     report["dataset"] = {
@@ -424,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     report["model"] = model_info
     report["run_options"] = {
+        "reader": args.reader,
         "max_samples": args.max_samples,
         "fast_single_width_scale": bool(args.fast),
         "reader_scales": list(reader.scales),

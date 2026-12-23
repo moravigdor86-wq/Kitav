@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import sys
+import types
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -9,7 +11,9 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows, main, word_coverage, write_html_report
+from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import (
+    configure_fast_reader, evaluate_rows, load_reader, main, word_coverage, write_html_report,
+)
 
 
 class FakeReader:
@@ -158,6 +162,117 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
             self.assertEqual(exit_code, 1)
             self.assertTrue(output.is_file())
             open_browser.assert_not_called()
+
+
+    def test_nc_loader_is_explicit_and_records_licence_and_all_pins(self):
+        class FakeNCRuntime:
+            def __init__(self):
+                self.tta = 3
+
+        class FakeNCReader:
+            licence = "CC-BY-NC-SA-4.0"
+
+            def __init__(self):
+                self.reader = FakeNCRuntime()
+
+            def read(self, image):
+                return "שלום", 0.9
+
+        fake_reader = FakeNCReader()
+        pins = {
+            "backbone.fp16.onnx": "sha256:" + "a" * 64,
+            "head.bin": "sha256:" + "b" * 64,
+            "charlm.bin": "sha256:" + "c" * 64,
+            "words.bin": "sha256:" + "d" * 64,
+            "charset.json": "sha256:" + "e" * 64,
+        }
+        fake_heocr = types.ModuleType("heocr")
+        fake_heocr.__path__ = []
+        fake_ocr = types.ModuleType("heocr.ocr")
+        fake_ocr.__path__ = []
+        fake_nc = types.ModuleType("heocr.ocr.handwriting_nc")
+        fake_nc.load = lambda: (fake_reader, "heocr-reader-handwriting-nc v1.2", pins)
+        fake_nc.primary_pin = lambda values: values["backbone.fp16.onnx"]
+
+        with patch(
+            "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.importlib.metadata.version",
+            return_value="0.4.23",
+        ), patch.dict(sys.modules, {
+            "heocr": fake_heocr,
+            "heocr.ocr": fake_ocr,
+            "heocr.ocr.handwriting_nc": fake_nc,
+        }):
+            reader, info = load_reader("nc")
+
+        self.assertIs(reader, fake_reader)
+        self.assertEqual(info["reader_kind"], "nc")
+        self.assertEqual(info["licence"], "CC-BY-NC-SA-4.0")
+        self.assertEqual(info["model"], "heocr-reader-handwriting-nc v1.2")
+        self.assertEqual(info["sha256"], "a" * 64)
+        self.assertEqual(info["files_sha256"]["head.bin"], "b" * 64)
+        self.assertEqual(fake_reader.reader.tta, 3)
+
+    def test_fast_mode_changes_only_the_selected_reader_scale_count(self):
+        class FakeNCRuntime:
+            tta = 3
+
+        class FakeNCReader:
+            reader = FakeNCRuntime()
+
+        nc_reader = FakeNCReader()
+        configure_fast_reader(nc_reader, "nc")
+        self.assertEqual(nc_reader.reader.tta, 1)
+
+        apache_reader = FakeReader()
+        configure_fast_reader(apache_reader, "apache")
+        self.assertEqual(apache_reader.scales, (1.0,))
+
+    def test_cli_records_the_selected_noncommercial_reader(self):
+        rows = [{"image": Image.new("RGB", (40, 18), (30, 30, 30)), "text": "שלום"}]
+
+        class FakeNCRuntime:
+            tta = 3
+
+        class FakeNCReader:
+            def __init__(self):
+                self.reader = FakeNCRuntime()
+
+            def read(self, image):
+                return "שלום", 0.9
+
+        nc_reader = FakeNCReader()
+        model_info = {
+            "package": "HeOCR",
+            "version": "0.4.23",
+            "model": "heocr-reader-handwriting-nc v1.2",
+            "reader_kind": "nc",
+            "licence": "CC-BY-NC-SA-4.0",
+            "sha256": "a" * 64,
+            "inference_provider": "CPUExecutionProvider",
+        }
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "nc" / "result.json"
+            html_path = output.with_suffix(".html")
+            with patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_huggingface_dataset",
+                return_value=rows,
+            ), patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_reader",
+                return_value=(nc_reader, model_info),
+            ) as load_selected, redirect_stdout(io.StringIO()):
+                exit_code = main([
+                    "--reader", "nc", "--fast", "--config", "lines",
+                    "--output", str(output),
+                ])
+
+            self.assertEqual(exit_code, 0)
+            load_selected.assert_called_once_with("nc")
+            self.assertEqual(nc_reader.reader.tta, 1)
+            report = __import__("json").loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(report["run_options"]["reader"], "nc")
+            self.assertEqual(report["model"]["licence"], "CC-BY-NC-SA-4.0")
+            self.assertIn("CC-BY-NC-SA-4.0", html_path.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
