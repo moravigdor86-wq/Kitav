@@ -382,6 +382,18 @@ def read_tesseract_page(pytesseract_api: Any, output_dict: Any, image: Image.Ima
     }
 
 
+def join_ordered_line_text(records: list[dict[str, Any]]) -> str:
+    """Join OCR line records in reading order, preserving attempted failures as blank rows."""
+    ordered = sorted(
+        (row for row in records if row.get('index') is not None),
+        key=lambda row: int(row['index']),
+    )
+    return '\n'.join(
+        (row.get('text') or '') if row.get('status') == 'success' else ''
+        for row in ordered
+    )
+
+
 def select_line_entries(entries: list[dict[str, Any]], max_crops: int = 0) -> list[dict[str, Any]]:
     """Select line crops for OCR; zero or negative means every detected line."""
     if max_crops <= 0:
@@ -452,10 +464,7 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
             line_texts + line_errors,
             key=lambda row: row.get('index', 10**9),
         )
-        all_text = '\n'.join(
-            (row.get('text') or '') if row.get('status') == 'success' else ''
-            for row in ordered_line_reads
-        )
+        all_text = join_ordered_line_text(ordered_line_reads)
         (out_dir/'line_ocr.txt').write_text(all_text, encoding='utf-8')
         (out_dir/'page_ocr.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'status': 'success', 'version': tess.get('version'), 'path': tess.get('path'),
