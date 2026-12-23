@@ -143,7 +143,7 @@ class EvaluationMetricsTests(unittest.TestCase):
         )
         self.assertEqual(
             result["line_detection_engines"]["kitav_hybrid"]["engine_metadata"]["lab_version"],
-            "0.4.5",
+            "0.4.6",
         )
         metadata = str(result["engine_configurations"])
         self.assertNotIn("C:/private/cache", metadata)
