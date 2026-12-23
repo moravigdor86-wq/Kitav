@@ -401,7 +401,10 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
     for key, item in result.get("line_detection_engines", {}).items():
         order = item.get("reading_order") if isinstance(item.get("reading_order"), dict) else {}
         order_cell = (
-            f"{float(order['accuracy']) * 100:.2f}%"
+            f"{float(order['accuracy']) * 100:.2f}% "
+            f"({order.get('concordant_pairs', 0)} נכון / "
+            f"{order.get('discordant_pairs', 0)} שגוי / "
+            f"{order.get('predicted_ties', 0)} תיקו)"
             if order.get("accuracy") is not None else "לא זמין"
         )
         line_rows.append(
