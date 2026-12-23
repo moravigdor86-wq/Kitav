@@ -3,6 +3,9 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -40,6 +43,57 @@ class TesseractResilienceTests(unittest.TestCase):
         self.assertFalse(result["tsv_supported"])
         self.assertIn("configs/tsv", result["tsv_error"])
         self.assertIsNone(result["mean_confidence"])
+
+    def test_detect_tesseract_fingerprints_local_hebrew_traineddata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tessdata = root / "tessdata"
+            tessdata.mkdir()
+            model = tessdata / "heb.traineddata"
+            model.write_bytes(b"synthetic-hebrew-traineddata")
+
+            def fake_run(command, **kwargs):
+                if command[-1] == "--version":
+                    return SimpleNamespace(returncode=0, stdout="tesseract 5.3.0", stderr="")
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout=f'List of available languages in "{tessdata}" (1):\nheb\n',
+                    stderr="",
+                )
+
+            with patch.dict(MODULE.os.environ, {"TESSERACT_CMD": str(root / "tesseract")}):
+                with patch.object(MODULE.shutil, "which", return_value=None):
+                    with patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+                        result = MODULE.detect_tesseract()
+
+            self.assertTrue(result["available"])
+            self.assertTrue(result["hebrew_data"])
+            self.assertEqual(result["version"], "tesseract 5.3.0")
+            self.assertEqual(result["hebrew_model_sha256"], MODULE.sha256(model))
+            self.assertFalse(result["tsv_config"])
+
+    def test_missing_hebrew_model_has_no_fabricated_hash(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tessdata = root / "tessdata"
+            tessdata.mkdir()
+
+            def fake_run(command, **kwargs):
+                if command[-1] == "--version":
+                    return SimpleNamespace(returncode=0, stdout="tesseract 5.3.0", stderr="")
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout=f'List of available languages in "{tessdata}" (1):\nheb\n',
+                    stderr="",
+                )
+
+            with patch.dict(MODULE.os.environ, {"TESSERACT_CMD": str(root / "tesseract")}):
+                with patch.object(MODULE.shutil, "which", return_value=None):
+                    with patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+                        result = MODULE.detect_tesseract()
+
+            self.assertTrue(result["hebrew_data"])
+            self.assertIsNone(result["hebrew_model_sha256"])
 
     def test_full_read_reports_word_metadata(self):
         class CompleteTesseract:
