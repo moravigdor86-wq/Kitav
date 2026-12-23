@@ -94,10 +94,19 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         if isinstance(benchmark.get("reference"), dict) else {}
         for benchmark in benchmarks
     ]
-    verified_benchmarks = [
+    human_verified_benchmarks = [
         benchmark for benchmark in benchmarks
         if isinstance(benchmark.get("reference"), dict)
         and benchmark["reference"].get("human_verified") is True
+    ]
+    # Cross-document rankings need both an explicitly human-verified reference
+    # and a computed SHA-256 match to the source image used by the OCR run.
+    verified_benchmarks = [
+        benchmark for report, benchmark in zip(reports, benchmarks)
+        if isinstance(benchmark.get("reference"), dict)
+        and benchmark["reference"].get("human_verified") is True
+        and isinstance(report.get("source_identity"), dict)
+        and report["source_identity"].get("same_source_verified") is True
     ]
     verified_reference_pages = [
         benchmark["reference"] for benchmark in verified_benchmarks
@@ -107,6 +116,25 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         if isinstance(report.get("source_identity"), dict) else "not_available"
         for report in reports
     ]
+
+    seen_sources: dict[str, int] = {}
+    for index, report in enumerate(reports):
+        identity = report.get("source_identity")
+        identity = identity if isinstance(identity, dict) else {}
+        digest = identity.get("prediction_sha256")
+        if digest is None:
+            continue
+        if not isinstance(digest, str) or len(digest) != 64 or any(
+            char not in "0123456789abcdefABCDEF" for char in digest
+        ):
+            raise ValueError(f"report {index + 1} has an invalid source image SHA-256")
+        normalized_digest = digest.lower()
+        if normalized_digest in seen_sources:
+            raise ValueError(
+                f"the same source image appears in reports {seen_sources[normalized_digest] + 1} "
+                f"and {index + 1}; remove duplicate evaluation reports before aggregation"
+            )
+        seen_sources[normalized_digest] = index
 
     ocr_groups: dict[str, list[dict[str, Any]]] = {}
     line_groups: dict[str, list[dict[str, Any]]] = {}
@@ -216,14 +244,21 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         "document_count": len(reports),
         "metric_page_count": len(verified_benchmarks),
         "reference": {
-            "human_verified_pages": len(verified_reference_pages),
-            "pages_not_marked_human_verified_excluded": len(reports) - len(verified_reference_pages),
+            "human_verified_pages": len(human_verified_benchmarks),
+            "pages_not_marked_human_verified_excluded": len(reports) - len(human_verified_benchmarks),
+            "human_verified_pages_excluded_unverified_source": (
+                len(human_verified_benchmarks) - len(verified_benchmarks)
+            ),
             "total_reference_lines": sum(int(item.get("line_count") or 0) for item in verified_reference_pages),
             "total_reference_characters": sum(int(item.get("character_count") or 0) for item in verified_reference_pages),
-            "metric_scope": "only pages explicitly marked human_verified=true contribute to aggregate engine metrics and rankings",
+            "metric_scope": (
+                "only pages explicitly marked human_verified=true and with a computed "
+                "source image SHA-256 match contribute to aggregate engine metrics and rankings"
+            ),
         },
         "source_identity": {
             "verified_match_pages": identity_statuses.count("verified_match"),
+            "expected_hash_matches_run_pages": identity_statuses.count("expected_hash_matches_run"),
             "partial_identity_pages": identity_statuses.count("partial_identity"),
             "not_available_pages": identity_statuses.count("not_available"),
         },
@@ -244,6 +279,8 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
                 "included_in_aggregate_metrics": (
                     isinstance(benchmarks[index].get("reference"), dict)
                     and benchmarks[index]["reference"].get("human_verified") is True
+                    and isinstance(reports[index].get("source_identity"), dict)
+                    and reports[index]["source_identity"].get("same_source_verified") is True
                 ),
             }
             for index in range(len(reports))
@@ -252,6 +289,8 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             "cer_wer": "micro-averaged: sum edit counts divided by sum reference units; lower is better",
             "line_f1": "micro-averaged by summing TP/FP/FN then recomputing precision, recall and F1",
             "partial_ocr": "partial or unknown-coverage OCR results remain visible in coverage counts but are excluded from full-coverage metrics and rankings",
+            "source_identity": "pages without a computed SHA-256 match to the run image are excluded from cross-document metrics and rankings",
+            "duplicate_sources": "repeated source image hashes are rejected to prevent counting the same page more than once",
             "privacy": "This aggregate contains metrics and document labels only; no source transcripts or OCR output text.",
         },
     }
