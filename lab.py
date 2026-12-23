@@ -160,10 +160,15 @@ def env_inventory() -> dict[str, Any]:
         wsl_status = json.loads(wsl_status_path.read_text(encoding='utf-8')) if wsl_status_path.is_file() else {'status': 'not_configured'}
     except Exception as exc:
         wsl_status = {'status': 'invalid_status_file', 'reason': str(exc)}
+    kraken_73_status_path = ROOT / 'kraken_7_3_status.json'
+    try:
+        kraken_73_status = json.loads(kraken_73_status_path.read_text(encoding='utf-8-sig')) if kraken_73_status_path.is_file() else {'status': 'not_configured'}
+    except Exception as exc:
+        kraken_73_status = {'status': 'invalid_status_file', 'reason': str(exc)}
     return {'python': sys.version, 'executable': sys.executable, 'platform': platform.platform(),
             'modules': modules, 'tesseract': detect_tesseract(), 'separate_envs': interpreters,
             'heocr_environment': heocr_env, 'kraken_wsl': wsl_status,
-            'models': _model_inventory(),
+            'kraken_7_3': kraken_73_status, 'models': _model_inventory(),
             'model_note': 'R4d/A1/R3h are unpublished/private according to official release status. Authorized local copies are still checked by size and SHA-256; R3h is not validated for human cursive handwriting.'}
 
 

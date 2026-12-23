@@ -43,6 +43,8 @@ The image is copied into a local-only workspace. Do not upload personal samples 
 - The legacy HeOCR R4D adapter remains isolated on Kraken 7.0.2 because its heocr-engine integration is pinned to that API. Do not upgrade this environment in place.
 - The separate public Kraken 7.3 track installs into ~/.venvs/kitav-kraken-7_3, downloads the version-pinned PP-OCRv6 medium model, and smoke-tests the package BLLA v2 model. On Windows, run scripts/install_kraken_7_3_wsl.ps1 from PowerShell; from WSL, run bash scripts/install_kraken_7_3_wsl.sh /path/to/Kitav. Results are written locally under results/kraken_7_3_smoke/.
 - BLLA v2 was not trained on Hebrew; its smoke test verifies inference execution, not Hebrew line-segmentation quality. PP-OCRv6 includes Hebrew training data, but its published Hebrew scores are in-domain random-split results and are not KITAV accuracy measurements.
+- The standard `lab.py run --image ...` flow now detects `kraken_7_3_status.json` and, when the isolated environment is installed, sends the exact KITAV hybrid line crops to the separate PP-OCRv6 medium worker. It stores per-line text, blank/error status, crop hashes, and runtimes under `results/<run>/kraken73/`.
+- Kraken 7.3 remains an optional research reader only. It is deliberately excluded from `auto_router` and cannot become the default without the same-source, human-verified CER/WER comparison. It does not run BLLA on the Hebrew page.
 - Private/unpublished R4d/A1/R3h weights are explicitly not downloadable from archived DOI references.
 - Public Kraken baseline metadata is documented in `kitav_engine/public_kraken_baselines.json`; no model weights are committed.
 
