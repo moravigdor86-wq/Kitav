@@ -47,6 +47,8 @@ def test_hebrew_benchmark_runner_documents_access_and_keeps_reports_transcript_f
     assert "word_coverage" in runner
     assert "No page images, reference text, OCR text" in runner
     assert "Do not train or tune on this held-out test set." in documentation
+    assert "heocr-reader-handwriting-full v1.3" in documentation
+    assert "206 of these 225" in documentation
     assert "per scan" in documentation or "per-scan" in documentation
 
 
@@ -54,10 +56,9 @@ def test_windows_hebrew_benchmark_launcher_uses_local_heocr_and_opens_html():
     launcher = (ROOT / "בדיקת_כתב_יד_עברי.bat").read_text(encoding="utf-8-sig")
     assert ".venv-heocr\\Scripts\\python.exe" in launcher
     assert "kitav_engine.evaluation.run_hebrew_handwriting_benchmark" in launcher
-    assert "results\\hebrew_handwriting_benchmark\\report.html" in launcher
-    assert 'if "%RUN_EXIT%"=="0"' in launcher
-    assert "A previous report, if any, was not opened." in launcher
-    assert "start" in launcher
+    assert "--open-report" in launcher
+    assert "start" not in launcher
+    assert "results\\hebrew_handwriting_benchmark\\report.html" not in launcher
 
 
 def test_archival_model_manifest_is_explicit_about_private_availability():

@@ -89,4 +89,4 @@ CER/WER/F1 אינם מוצגים ללא תמלול אמת וסימון שורו�
 
 גרסה
 ----
-Kitav Lab 0.4.11 — Hebrew handwriting benchmark metrics.
+Kitav Lab 0.4.12 — benchmark provenance and report-path handling.

@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows, word_coverage, write_html_report
+from kitav_engine.evaluation.run_hebrew_handwriting_benchmark import evaluate_rows, main, word_coverage, write_html_report
 
 
 class FakeReader:
+    scales = (0.8, 1.0, 1.2)
+
     def read(self, image):
         marker = image.getpixel((0, 0))[0]
         if marker == 30:
@@ -106,6 +111,53 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["per_sample"][0]["status"], "error")
         self.assertEqual(result["per_sample"][1]["status"], "success")
 
+
+    def test_cli_opens_the_custom_report_path_only_after_success(self):
+        rows = [{"image": Image.new("RGB", (40, 18), (30, 30, 30)), "text": "שלום"}]
+        model_info = {
+            "package": "HeOCR", "version": "0.4.23",
+            "model": "synthetic-test-reader", "sha256": "a" * 64,
+            "inference_provider": "CPUExecutionProvider",
+        }
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "custom" / "benchmark.json"
+            html_path = output.with_suffix(".html")
+            with patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_huggingface_dataset",
+                return_value=rows,
+            ), patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_reader",
+                return_value=(FakeReader(), model_info),
+            ), patch("webbrowser.open") as open_browser, redirect_stdout(io.StringIO()):
+                exit_code = main(["--config", "lines", "--output", str(output), "--open-report"])
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(output.is_file())
+            self.assertTrue(html_path.is_file())
+            open_browser.assert_called_once_with(html_path.resolve().as_uri())
+
+    def test_cli_does_not_open_report_after_a_crop_failure(self):
+        rows = [{
+            "image": Image.new("RGB", (30, 20), "white"),
+            "lines": [{"text": "שלום", "bbox": {"x": 1, "y": 1, "w": 0, "h": 4}}],
+        }]
+        model_info = {
+            "package": "HeOCR", "version": "0.4.23",
+            "model": "synthetic-test-reader", "sha256": "b" * 64,
+            "inference_provider": "CPUExecutionProvider",
+        }
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "benchmark.json"
+            with patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_huggingface_dataset",
+                return_value=rows,
+            ), patch(
+                "kitav_engine.evaluation.run_hebrew_handwriting_benchmark.load_reader",
+                return_value=(FakeReader(), model_info),
+            ), patch("webbrowser.open") as open_browser, redirect_stdout(io.StringIO()):
+                exit_code = main(["--config", "pages", "--output", str(output), "--open-report"])
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.is_file())
+            open_browser.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

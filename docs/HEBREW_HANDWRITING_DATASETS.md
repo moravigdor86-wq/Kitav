@@ -19,6 +19,12 @@ Source: https://huggingface.co/datasets/ivrit-ai/hebrew-handwriting-ocr-benchmar
 - Rows contain writer demographics, consent metadata, submitter fingerprints,
   and volunteer user identifiers. KITAV must not store or emit those fields.
   Handwritten pages may contain incidental personal information.
+- **Model-leakage guard:** the runner pins HeOCR 0.4.23 and its default measured
+  `heocr-reader-handwriting v1.2` reader. Do not substitute
+  `heocr-reader-handwriting-full v1.3` or a later full variant for this test:
+  the upstream model card says that full v1.3 was trained on 206 of these 225
+  benchmark lines and is explicitly unmeasured. Scoring that model here would
+  leak test examples into training and would not be an independent benchmark.
 
 Recommended use:
 1. Start with the lines config to evaluate the recognizer on pre-cropped lines.

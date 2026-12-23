@@ -393,7 +393,7 @@ def load_huggingface_dataset(dataset_id: str, config: str, split: str):
     return load_dataset(dataset_id, config, split=split)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Evaluate HeOCR handwriting line recognition on an authorized local HF dataset."
     )
@@ -403,7 +403,8 @@ def main() -> int:
     parser.add_argument("--max-samples", type=int, help="Optional short smoke run; omit for the full split.")
     parser.add_argument("--fast", action="store_true", help="Use only width scale 1.0 (faster, not full model search).")
     parser.add_argument("--output", type=Path, default=Path("results/hebrew_handwriting_benchmark/report.json"))
-    args = parser.parse_args()
+    parser.add_argument("--open-report", action="store_true", help="Open the generated HTML report after a successful run.")
+    args = parser.parse_args(argv)
 
     if args.max_samples is not None and args.max_samples < 1:
         parser.error("--max-samples must be positive")
@@ -443,7 +444,11 @@ def main() -> int:
         "metrics_including_blank_and_failed_reads": report["metrics_including_blank_and_failed_reads"],
         "metrics_excluding_blank_and_failed_reads": report["metrics_excluding_blank_and_failed_reads"],
     }, ensure_ascii=False, indent=2))
-    return 0 if report["lines_evaluated"] > 0 and report["crop_or_dataset_errors"] == 0 else 1
+    exit_code = 0 if report["lines_evaluated"] > 0 and report["crop_or_dataset_errors"] == 0 else 1
+    if args.open_report and exit_code == 0:
+        import webbrowser
+        webbrowser.open(html_path.resolve().as_uri())
+    return exit_code
 
 
 if __name__ == "__main__":
