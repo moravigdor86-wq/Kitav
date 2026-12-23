@@ -322,26 +322,39 @@ def _rate(metric: Any) -> str:
 def render_aggregate_html(result: dict[str, Any]) -> str:
     """Create a transcript-free aggregate dashboard."""
     esc = lambda value: html.escape(str(value), quote=True)
+
+    def configuration_label(item: Any) -> str:
+        metadata = item.get("engine_metadata") if isinstance(item, dict) else None
+        if not isinstance(metadata, dict) or not metadata:
+            return "לא תועד"
+        return esc(json.dumps(metadata, ensure_ascii=False, sort_keys=True))
+
     ocr_rows = []
     for key, item in result.get("ocr_engines", {}).items():
         ocr_rows.append(
             f"<tr><td>{esc(key)}</td><td>{_rate(item.get('cer'))}</td><td>{_rate(item.get('wer'))}</td>"
-            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}; חסרים: {item.get('pages_missing', 0)}</td></tr>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}; חסרים: {item.get('pages_missing', 0)}</td>"
+            f"<td>{configuration_label(item)}</td></tr>"
         )
+
     line_rows = []
     for key, item in result.get("line_detection_engines", {}).items():
         line_rows.append(
             f"<tr><td>{esc(key)}</td><td>{item['precision'] * 100:.2f}%</td>"
             f"<td>{item['recall'] * 100:.2f}%</td><td>{item['f1'] * 100:.2f}%</td>"
             f"<td>{item['true_positive']} / {item['false_positive']} / {item['false_negative']}</td>"
-            f"<td>{item.get('pages_present', 0)}/{item.get('pages_expected', 0)}</td></tr>"
+            f"<td>{item.get('pages_present', 0)}/{item.get('pages_expected', 0)}</td>"
+            f"<td>{configuration_label(item)}</td></tr>"
         )
+
     line_ocr_rows = []
     for key, item in result.get("ocr_line_engines", {}).items():
         line_ocr_rows.append(
             f"<tr><td>{esc(key)}</td><td>{_rate(item.get('cer'))}</td><td>{_rate(item.get('wer'))}</td>"
-            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}; חסרים: {item.get('pages_missing', 0)}</td></tr>"
+            f"<td>{item.get('pages_full_coverage', 0)}/{item.get('pages_present', 0)}; חסרים: {item.get('pages_missing', 0)}</td>"
+            f"<td>{configuration_label(item)}</td></tr>"
         )
+
     document_rows = []
     for doc in result.get("documents", []):
         document_rows.append(
@@ -362,9 +375,9 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
         f'עמודים עם תמלול שסומן כמאומת: <b>{result.get("reference", {}).get("human_verified_pages", 0)}</b> · '
         f'עמודים שלא נכללו כי לא סומנו כמאומתים: <b>{result.get("reference", {}).get("pages_not_marked_human_verified_excluded", 0)}</b> · '
         f'עמודים מאומתים ללא SHA מקור מאומת: <b>{result.get("reference", {}).get("human_verified_pages_excluded_unverified_source", 0)}</b></p></section>',
-        table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], ocr_rows),
-        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN", "עמודים שנבדקו"], line_rows),
-        table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא"], line_ocr_rows),
+        table("OCR בעמוד שלם", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא", "גרסה וטביעות מודלים"], ocr_rows),
+        table("חלוקת שורות", ["מנוע", "Precision", "Recall", "F1", "TP / FP / FN", "עמודים שנבדקו", "גרסה וטביעות מודלים"], line_rows),
+        table("OCR לפי שורה", ["מנוע", "CER", "WER", "עמודים בכיסוי מלא", "גרסה וטביעות מודלים"], line_ocr_rows),
         table("עמודים שנכללו", ["מזהה", "אימות אנושי", "זהות מקור", "במדדים המאוחדים"], document_rows),
         "<section><h2>דירוגים</h2><ul>"
         + "".join(
@@ -376,7 +389,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
             )
         )
         + "</ul></section>",
-        '<section><h2>הערות</h2><p>מדדי CER/WER משוקללים לפי מספר התווים והמילים בקובצי האמת. F1 של חלוקת שורות מחושב מחדש מסכום TP/FP/FN. תוצאות חלקיות נשארות במידע הכיסוי אך אינן נכנסות לדירוג כיסוי מלא. דוח זה אינו כולל תמלולים.</p></section>',
+        '<section><h2>הערות</h2><p>מדדי CER/WER משוקללים לפי מספר התווים והמילים בקובצי האמת. F1 של חלוקת שורות מחושב מחדש מסכום TP/FP/FN. תוצאות חלקיות נשארות במידע הכיסוי אך אינן נכנסות לדירוג כיסוי מלא. תצורות OCR שונות מוצגות בנפרד. דוח זה אינו כולל תמלולים.</p></section>',
     ]
     return (
         '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
@@ -388,6 +401,7 @@ def render_aggregate_html(result: dict[str, Any]) -> str:
         '<body><main><h1>סיכום הערכות KITAV</h1><p>דוח מאוחד מקומי · ללא תוכן התמלולים</p>'
         + "".join(sections) + "</main></body></html>"
     )
+
 
 
 def main(argv: list[str] | None = None) -> int:
