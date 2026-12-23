@@ -99,6 +99,7 @@ class EvaluationMetricsTests(unittest.TestCase):
 
     def test_benchmark_reports_reading_order_separately_from_geometry(self):
         reference = {
+            "human_verified": True,
             "text": "ראשון\nשני",
             "lines": [
                 {"bbox": [0, 0, 100, 20], "reading_order": 0},
@@ -1225,6 +1226,31 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(item["f1"], 1.0)
         self.assertFalse(item["coverage_complete"])
         self.assertNotIn("kitav_local", benchmark["rankings"]["line_detection_by_highest_f1"])
+
+    def test_unverified_reference_shows_metrics_but_has_no_rankings(self):
+        reference = {
+            "text": "שלום",
+            "lines": [{"bbox": [0, 0, 100, 20]}],
+        }
+        engines = {
+            "kitav_local_segmentation": {
+                "status": "success",
+                "predictions": [{"bbox": [0, 0, 100, 20]}],
+            },
+            "heocr": {
+                "whole_page": {"text": "שלום"},
+            },
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        self.assertEqual(benchmark["ocr_engines"]["heocr_whole_page"]["cer"]["rate"], 0.0)
+        self.assertEqual(benchmark["line_detection_engines"]["kitav_local"]["f1"], 1.0)
+        self.assertEqual(benchmark["rankings"]["ocr_by_lowest_cer_then_wer"], [])
+        self.assertEqual(benchmark["rankings"]["line_detection_by_highest_f1"], [])
+        self.assertEqual(benchmark["rankings"]["line_ocr_by_lowest_cer_then_wer"], [])
+        self.assertEqual(benchmark["rankings"]["reading_order_by_highest_accuracy"], [])
 
     def test_success_status_does_not_hide_missing_segmentation_geometry(self):
         reference = {
