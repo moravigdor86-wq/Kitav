@@ -74,6 +74,14 @@ try {
   & $HeocrPy @PreArgs | Tee-Object -FilePath (Join-Path $Root 'logs\heocr_probe_before_download.json')
   if ($LASTEXITCODE -ne 0) { throw 'בדיקת חבילת HeOCR/קורא השורות נכשלה. לא ממשיכים להורדת מודל העמוד.' }
 
+  # Run one real CPU inference with the bundled handwriting reader on a
+  # synthetic line. This verifies ONNX Runtime and decoder assets locally
+  # before the optional whole-page segmenter is downloaded.
+  $RuntimeVerifier = Join-Path $Root 'engines\verify_heocr_runtime.py'
+  Log 'Running HeOCR API and bundled handwriting inference smoke test.'
+  & $HeocrPy $RuntimeVerifier 2>&1 | Tee-Object -FilePath (Join-Path $Root 'logs\heocr_runtime_smoke.log')
+  if ($LASTEXITCODE -ne 0) { throw 'בדיקת ההרצה של מודל כתב היד נכשלה. בדוק את logs\heocr_runtime_smoke.log.' }
+
   $PageModelPath = Join-Path $ModelCache 'heocr-seg-handwriting-onnx-v1.onnx'
   & $BasePy 'kitav_engine\download_heocr.py' --url 'https://huggingface.co/HeOCR/heocr-seg-handwriting/resolve/99ad4f5ccaf96cb28d7ade2f7b77a6d3d7cb6ca4/heocr-seg-handwriting-v1.onnx' --output $PageModelPath --sha256 'da590ab68fa879aef0c360c2f1427fe94dd7d10379d99123b235c0da037ce1bd' --min-bytes 5078708 --label 'HeOCR ONNX page segmenter' --attempts 6 --retry-delay 8
   if ($LASTEXITCODE -eq 0) {
