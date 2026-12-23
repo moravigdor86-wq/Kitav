@@ -77,4 +77,4 @@ CER/WER/F1 אינם מוצגים ללא תמלול אמת וסימון שורו�
 
 גרסה
 ----
-Kitav Lab 0.4.7 — stricter evaluation coverage and accessible local annotation.
+Kitav Lab 0.4.8 — Python 3.14 validation and streamlined Windows workflow.
