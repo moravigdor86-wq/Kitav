@@ -10,7 +10,7 @@ assert SPEC and SPEC.loader
 SPEC.loader.exec_module(MODULE)
 
 
-def base_report(version="0.4.22"):
+def base_report(version="0.4.23"):
     return {
         "heocr_version": version,
         "heocr_extract_api": True,
@@ -62,3 +62,19 @@ class HeOCREnvironmentCheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_python_314_is_supported_but_310_is_not():
+    from engines.heocr_environment_check import is_supported_python_version
+    assert is_supported_python_version((3, 14))
+    assert is_supported_python_version((3, 13))
+    assert not is_supported_python_version((3, 10))
+    assert not is_supported_python_version((3, 15))
+
+
+def test_old_heocr_release_is_rejected():
+    from engines.heocr_environment_check import derive_capabilities
+    report = base_report(version="0.4.22")
+    result = derive_capabilities(report)
+    assert result["heocr_version_supported"] is False
+    assert result["handwriting_line_reader_ready"] is False
