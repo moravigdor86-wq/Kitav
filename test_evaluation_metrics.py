@@ -122,7 +122,7 @@ class EvaluationMetricsTests(unittest.TestCase):
         }
         result = _benchmark_all_engines(
             reference, engines, iou_threshold=0.5,
-            ignore_whitespace=False, project_version="0.4.5",
+            ignore_whitespace=False, project_version="0.4.6",
         )
 
         self.assertEqual(
@@ -719,7 +719,7 @@ class EvaluationMetricsTests(unittest.TestCase):
         result = {
             "multi_engine_benchmark": _benchmark_all_engines(
                 reference, engines, iou_threshold=0.5, ignore_whitespace=False,
-                project_version="0.4.5",
+                project_version="0.4.6",
             ),
         }
         page = _render_html_report(result)
