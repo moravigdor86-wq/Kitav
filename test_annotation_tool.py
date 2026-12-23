@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 
@@ -53,6 +57,26 @@ class OfflineAnnotationToolTests(unittest.TestCase):
         self.assertIn('updateSaveState();', source)
         self.assertIn('transcriptLines.every(line => line.trim().length > 0)', source)
         self.assertIn('type:"application/json;charset=utf-8"', source)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is not installed")
+    def test_inline_javascript_has_valid_syntax(self):
+        source = ANNOTATOR.read_text(encoding="utf-8")
+        scripts = re.findall(r"<script>(.*?)</script>", source, flags=re.DOTALL)
+        self.assertEqual(len(scripts), 1)
+        with tempfile.TemporaryDirectory() as temporary:
+            script_path = Path(temporary) / "annotator.js"
+            script_path.write_text(scripts[0], encoding="utf-8")
+            completed = subprocess.run(
+                [shutil.which("node"), "--check", str(script_path)],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+        self.assertEqual(
+            completed.returncode, 0,
+            msg=completed.stderr or completed.stdout or "Node reported invalid JavaScript syntax",
+        )
 
     def test_annotator_does_not_call_remote_network_apis(self):
         source = ANNOTATOR.read_text(encoding="utf-8").lower()
