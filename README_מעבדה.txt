@@ -26,7 +26,7 @@ Ubuntu ו-Windows. הבדיקות אינן מורידות מודלי OCR גדו�
 
 הרצת המעבדה על מסמך מקומי
 -------------------------
-לאחר התקנת requirements-lab.txt וסביבת המנועים הדרושה:
+לאחר התקנת requirements-lab.txt וסביבת המנועים הדרושה. מתקין המעבדה ב-Windows תומך ב-Python 3.14, 3.13, 3.12 ו-3.11 (64-bit), ובוחר בגרסה החדשה ביותר הזמינה:
 
 python lab.py doctor
 python lab.py run --image "נתיב\\לקובץ.png"
