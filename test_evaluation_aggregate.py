@@ -224,6 +224,38 @@ class AggregateEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same source image appears"):
             aggregate_reports([first, second])
 
+    def test_engine_versions_are_separated_in_multi_page_aggregates(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=1, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=1, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=2, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=1, heocr_line_units=100,
+            ),
+        ]
+        for report, version in zip(reports, ("5.3.0", "5.4.0")):
+            report["multi_engine_benchmark"]["ocr_engines"]["tesseract_page_psm_6"]["engine_metadata"] = {
+                "version": version,
+            }
+
+        result = aggregate_reports(reports, ["page_a", "page_b"])
+        tesseract_groups = [
+            (key, value) for key, value in result["ocr_engines"].items()
+            if key.startswith("tesseract_page_psm_6@")
+        ]
+
+        self.assertEqual(len(tesseract_groups), 2)
+        self.assertTrue(all(value["pages_present"] == 1 for _, value in tesseract_groups))
+        self.assertNotIn("tesseract_page_psm_6", result["rankings"]["ocr_by_lowest_cer_then_wer"])
+        self.assertTrue(all(value["engine_metadata"]["version"] in {"5.3.0", "5.4.0"}
+                            for _, value in tesseract_groups))
+
     def test_missing_page_engine_is_not_ranked_as_full_dataset_result(self):
         reports = [
             _report(
