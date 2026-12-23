@@ -63,26 +63,49 @@ def _line_box_crop(page: Image.Image, line: dict[str, Any]) -> Image.Image:
 
 
 def _examples(rows: Iterable[dict[str, Any]], config: str):
-    """Yield (sample_index, line_index, image, gold_text) without retaining row metadata."""
+    """Yield line examples and local preparation errors without retaining row metadata."""
     sample_index = 0
     for row in rows:
-        page_image = _image(row.get("image"))
         if config == "lines":
             text = row.get("text")
             if not isinstance(text, str):
-                raise ValueError("each benchmark line must contain a string text field")
-            yield sample_index, 0, page_image, text
+                yield sample_index, 0, None, "", TypeError("benchmark line text is missing")
+                sample_index += 1
+                continue
+            try:
+                line_image = _image(row.get("image"))
+                yield sample_index, 0, line_image, text, None
+            except Exception as exc:
+                yield sample_index, 0, None, text, exc
             sample_index += 1
             continue
 
         lines = row.get("lines")
         if not isinstance(lines, list):
-            raise ValueError("each benchmark page must contain a lines list")
+            yield sample_index, 0, None, "", TypeError("benchmark page lines list is missing")
+            sample_index += 1
+            continue
+        try:
+            page_image = _image(row.get("image"))
+        except Exception as exc:
+            for line_index, line in enumerate(lines):
+                text = line.get("text", "") if isinstance(line, dict) else ""
+                if not isinstance(text, str):
+                    text = ""
+                yield sample_index, line_index, None, text, exc
+                sample_index += 1
+            continue
+
         for line_index, line in enumerate(lines):
             if not isinstance(line, dict) or not isinstance(line.get("text"), str):
-                raise ValueError("each page line must contain a string text field")
-            crop = _line_box_crop(page_image, line)
-            yield sample_index, line_index, crop, line["text"]
+                yield sample_index, line_index, None, "", TypeError("page line text is missing")
+                sample_index += 1
+                continue
+            try:
+                crop = _line_box_crop(page_image, line)
+                yield sample_index, line_index, crop, line["text"], None
+            except Exception as exc:
+                yield sample_index, line_index, None, line["text"], exc
             sample_index += 1
 
 
@@ -129,22 +152,28 @@ def evaluate_rows(
     crop_errors: Counter[str] = Counter()
     try:
         examples = _examples(rows, config)
-        for sample_index, line_index, line_image, reference_text in examples:
+        for sample_index, line_index, line_image, reference_text, preparation_error in examples:
             if max_samples is not None and len(records) >= max_samples:
                 break
-            try:
-                prediction, confidence = reader.read(line_image)
-                if not isinstance(prediction, str):
-                    raise TypeError("line reader returned a non-string prediction")
-                confidence_value = float(confidence)
-                if not 0.0 <= confidence_value <= 1.0:
-                    confidence_value = None
-                status = "success" if prediction.strip() else "blank"
-            except Exception as exc:
+            if preparation_error is not None:
                 prediction = ""
                 confidence_value = None
                 status = "error"
-                read_errors[type(exc).__name__] += 1
+                crop_errors[type(preparation_error).__name__] += 1
+            else:
+                try:
+                    prediction, confidence = reader.read(line_image)
+                    if not isinstance(prediction, str):
+                        raise TypeError("line reader returned a non-string prediction")
+                    confidence_value = float(confidence)
+                    if not 0.0 <= confidence_value <= 1.0:
+                        confidence_value = None
+                    status = "success" if prediction.strip() else "blank"
+                except Exception as exc:
+                    prediction = ""
+                    confidence_value = None
+                    status = "error"
+                    read_errors[type(exc).__name__] += 1
 
             cer = character_error_rate(reference_text, prediction)
             wer = word_error_rate(reference_text, prediction)
@@ -172,7 +201,7 @@ def evaluate_rows(
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "evaluation_scope": "line_recognition_on_reference_crops_only",
         "segmentation_evaluated": False,
-        "reference_lines_seen": len(records) + sum(crop_errors.values()),
+        "reference_lines_seen": len(records),
         "lines_evaluated": len(records),
         "successful_reads": len(nonblank),
         "blank_outputs": sum(item["status"] == "blank" for item in records),
