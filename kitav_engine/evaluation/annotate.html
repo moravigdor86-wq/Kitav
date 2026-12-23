@@ -139,8 +139,10 @@ function updateSourceValidation() {
     setStatus("אזהרה: SHA-256 של התמונה שנבחרה אינו תואם ל-results.json.");
   } else if (dimensionMismatch) {
     setStatus("אזהרה: ממדי התמונה שנבחרה שונים מממדי התמונה בדוח KITAV. ייתכן שינוי סיבוב EXIF או בחירת קובץ אחר.");
+  } else if (sourceImage && expectedWidth && expectedHeight && sourceHash) {
+    setStatus("SHA-256 והממדים של התמונה תואמים לדוח KITAV.");
   } else if (sourceImage && expectedWidth && expectedHeight) {
-    setStatus("התמונה נטענה; SHA-256 והממדים תואמים לדוח KITAV.");
+    setStatus("ממדי התמונה תואמים לדוח KITAV; הדפדפן אינו מאפשר חישוב SHA-256 מקומי.");
   } else if (sourceImage && expected) {
     setStatus("התמונה נטענה; בדיקת SHA-256 זמינה, אך ממדי המקור לא נטענו.");
   }
