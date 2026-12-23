@@ -214,6 +214,74 @@ def line_detection_metrics(
     }
 
 
+def reading_order_metrics(
+    reference_lines: Sequence[Any],
+    predicted_lines: Sequence[Any],
+    matches: Sequence[dict[str, Any]],
+) -> dict[str, Any]:
+    """Measure pairwise reading-order agreement among geometrically matched lines."""
+    matched: list[tuple[float, float]] = []
+
+    def order_value(line: Any, fallback: int, keys: tuple[str, ...]) -> float:
+        if isinstance(line, dict):
+            for key in keys:
+                value = line.get(key)
+                if isinstance(value, bool):
+                    continue
+                if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                    return float(value)
+        return float(fallback)
+
+    for pair in matches:
+        try:
+            reference_index = int(pair["reference_index"])
+            prediction_index = int(pair["prediction_index"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (0 <= reference_index < len(reference_lines)
+                and 0 <= prediction_index < len(predicted_lines)):
+            continue
+        reference_order = order_value(
+            reference_lines[reference_index], reference_index, ("reading_order", "order", "index")
+        )
+        prediction_order = order_value(
+            predicted_lines[prediction_index], prediction_index, ("reading_order", "order", "index")
+        )
+        matched.append((reference_order, prediction_order))
+
+    concordant = discordant = predicted_ties = reference_ties = 0
+    for left_index in range(len(matched)):
+        ref_left, pred_left = matched[left_index]
+        for right_index in range(left_index + 1, len(matched)):
+            ref_right, pred_right = matched[right_index]
+            if ref_left == ref_right:
+                reference_ties += 1
+                continue
+            reference_sign = -1 if ref_left < ref_right else 1
+            if pred_left == pred_right:
+                predicted_ties += 1
+                continue
+            prediction_sign = -1 if pred_left < pred_right else 1
+            if reference_sign == prediction_sign:
+                concordant += 1
+            else:
+                discordant += 1
+
+    comparable = concordant + discordant
+    return {
+        "status": "evaluated" if comparable else "not_available",
+        "matched_lines": len(matched),
+        "concordant_pairs": concordant,
+        "discordant_pairs": discordant,
+        "predicted_ties": predicted_ties,
+        "reference_ties": reference_ties,
+        "comparable_pairs": comparable,
+        "accuracy": concordant / comparable if comparable else None,
+        "method": "pairwise_order_concordance_among_bbox_iou_matched_lines",
+        "note": "This metric measures reading order only among geometrically matched lines; it does not measure line-detection F1.",
+    }
+
+
 def evaluate_document_payloads(
     reference: dict[str, Any],
     prediction: dict[str, Any],
