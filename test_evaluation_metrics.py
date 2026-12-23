@@ -129,6 +129,33 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertIn("סדר קריאה", page)
         self.assertIn("0.00%", page)
 
+    def test_reading_order_ranking_excludes_page_with_missed_truth_lines(self):
+        reference = {
+            "text": "ראשון שני שלישי",
+            "lines": [
+                {"bbox": [0, 0, 100, 20], "reading_order": 0},
+                {"bbox": [0, 30, 100, 50], "reading_order": 1},
+                {"bbox": [0, 60, 100, 80], "reading_order": 2},
+            ],
+        }
+        engines = {
+            "kitav_hybrid_segmentation": {
+                "status": "success",
+                "predictions": [
+                    {"bbox": [0, 0, 100, 20], "reading_order": 0},
+                    {"bbox": [0, 30, 100, 50], "reading_order": 1},
+                ],
+            },
+        }
+        benchmark = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        item = benchmark["line_detection_engines"]["kitav_hybrid"]
+
+        self.assertEqual(item["reading_order"]["accuracy"], 1.0)
+        self.assertEqual(item["reading_order"]["matched_lines"], 2)
+        self.assertNotIn("kitav_hybrid", benchmark["rankings"]["reading_order_by_highest_accuracy"])
+
     def test_partial_segmentation_is_visible_but_excluded_from_ranking(self):
         reference = {
             "text": "ראשון\nשני",
