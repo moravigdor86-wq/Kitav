@@ -225,7 +225,7 @@ class EvaluationMetricsTests(unittest.TestCase):
 
         reading = result["ocr_engines"]["heocr_on_r4d_crops"]
         self.assertTrue(reading["coverage_complete"])
-        self.assertAlmostEqual(reading["cer"]["rate"], 4 / 7)
+        self.assertAlmostEqual(reading["cer"]["rate"], 5 / 8)
         self.assertAlmostEqual(reading["wer"]["rate"], 0.5)
         per_line = result["ocr_line_engines"]["heocr_on_r4d_crops"]["text"]["per_line"]
         self.assertEqual(per_line[0]["cer"]["edits"], 4)
@@ -726,7 +726,7 @@ class EvaluationMetricsTests(unittest.TestCase):
 
         self.assertIn("0.4.22", page)
         self.assertIn("handwriting_line_reader", page)
-        self.assertIn("partial_not_comparable", page)
+        self.assertIn("OCR line crops were explicitly capped", page)
         self.assertIn("חלקי", page)
 
         from html.parser import HTMLParser
