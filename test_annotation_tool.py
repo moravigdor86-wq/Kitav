@@ -12,6 +12,12 @@ class OfflineAnnotationToolTests(unittest.TestCase):
     def test_offline_annotator_has_required_local_workflow(self):
         source = ANNOTATOR.read_text(encoding="utf-8")
         self.assertIn('id="imageFile"', source)
+        self.assertIn('id="resultsFile"', source)
+        self.assertIn('payload.sample', source)
+        self.assertIn('sample.width', source)
+        self.assertIn('sample.height', source)
+        self.assertIn('dimensionMismatch', source)
+        self.assertIn('expected_dimensions_from_lab', source)
         self.assertIn('id="canvas"', source)
         self.assertIn('id="zoomRange"', source)
         self.assertIn('id="zoomIn"', source)
