@@ -24,6 +24,8 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('download_heocr.py',script)
         self.assertNotIn('--download-model',script)
         self.assertIn('heocr_environment_check.py',script)
+        self.assertIn('verify_heocr_runtime.py',script)
+        self.assertIn('bundled handwriting inference smoke test',script)
         self.assertIn('Tesseract',script)
         # Do not redirect Tesseract to Kitav's Hebrew-only data folder.
         self.assertNotRegex(script, r'(?im)^\s*\$env:TESSDATA_PREFIX\s*=')
