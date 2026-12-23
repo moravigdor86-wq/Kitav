@@ -106,6 +106,16 @@ class InstallScriptTests(unittest.TestCase):
         launcher=(ROOT/'בדיקת_HeOCR_שלב_1.bat').read_text(encoding='utf-8')
         self.assertIn('scripts\\run_heocr_stage1.ps1',launcher)
 
+    def test_stage1_requires_python_313_64_bit_and_separates_blank_reads(self):
+        script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn("$PythonVersion -ne '3.13'", script)
+        self.assertIn("$PythonBits -ne '64'", script)
+        self.assertIn("python_version = $PythonVersion", script)
+        self.assertIn("python_bits = $PythonBits", script)
+        self.assertIn("failed_or_skipped_line_reads", script)
+        self.assertIn("successful_nonblank_line_reads", script)
+        self.assertNotIn("failed_or_blank_line_reads", script)
+
     def test_stage1_summary_records_timings_and_confidence_metadata(self):
         script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
         for field in (

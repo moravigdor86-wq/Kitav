@@ -22,6 +22,13 @@ try {
   }
   if (-not (Test-Path $Worker)) { throw 'קובץ HeOCR worker חסר.' }
 
+  $PythonInfo = @(& $HeocrPython -c 'import sys,struct; print(f"{sys.version_info.major}.{sys.version_info.minor}"); print(struct.calcsize("P") * 8)' 2>$null)
+  $PythonVersion = if ($PythonInfo.Count -ge 1) { $PythonInfo[0].Trim() } else { '' }
+  $PythonBits = if ($PythonInfo.Count -ge 2) { $PythonInfo[1].Trim() } else { '' }
+  if ($LASTEXITCODE -ne 0 -or $PythonVersion -ne '3.13' -or $PythonBits -ne '64') {
+    throw "שלב 1 דורש Python 3.13 64-bit; נמצאה גרסה $PythonVersion ($PythonBits-bit). הפעל את התקנת_מנועים.bat."
+  }
+
   $Version = (& $HeocrPython -c 'import importlib.metadata; print(importlib.metadata.version("heocr"))' 2>&1 | Select-Object -Last 1).ToString().Trim()
   if ($LASTEXITCODE -ne 0 -or $Version -ne '0.4.23') {
     throw "נדרשת HeOCR 0.4.23 בסביבה המבודדת; נמצאה גרסה: $Version"
@@ -49,6 +56,7 @@ try {
   Write-Host ''
   Write-Host 'KITAV — שלב 1: בדיקת HeOCR על מסמך אמיתי' -ForegroundColor Cyan
   Write-Host "קובץ: $ImagePath"
+  Write-Host "Python: $PythonVersion ($PythonBits-bit)"
   Write-Host "גרסת HeOCR: $Version"
   Write-Host 'מצב: מסמך מלא + כל חיתוכי השורות שזוהו (ללא הגבלת מספר שורות).'
   Write-Host 'ההרצה מקומית; התמונה והתוצאות אינן נשלחות ל-GitHub.'
@@ -67,6 +75,8 @@ try {
     created = (Get-Date).ToString('o')
     image = $ImagePath
     heocr_version = $Version
+    python_version = $PythonVersion
+    python_bits = $PythonBits
     worker_exit_code = $WorkerExit
     worker_status = $Result.status
     total_runtime_seconds = $Result.run_duration_seconds
@@ -78,8 +88,9 @@ try {
     detected_lines = $Result.line_count_detected
     supplied_lines = $Result.line_count_supplied
     successful_line_reads = $Result.line_read_success_count
-    failed_or_blank_line_reads = $Result.line_read_error_count
+    failed_or_skipped_line_reads = $Result.line_read_error_count
     blank_line_reads = $Result.blank_line_read_count
+    successful_nonblank_line_reads = $Result.line_read_success_count - $Result.blank_line_read_count
     confidence_metadata_items = $Result.confidence_metadata_count
     confidence_note = 'Raw model metadata when available; not a calibrated probability or accuracy score.'
     line_evaluation_complete = $Result.line_evaluation_complete
