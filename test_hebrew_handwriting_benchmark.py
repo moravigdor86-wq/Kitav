@@ -74,12 +74,19 @@ class HebrewHandwritingBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["lines_evaluated"], 2)
         self.assertEqual(result["reference_lines_seen"], 2)
 
-    def test_invalid_bbox_is_reported_as_a_dataset_error(self):
-        rows = [{"image": Image.new("RGB", (30, 15), "white"),
-                 "lines": [{"text": "שלום", "bbox": {"x": 1, "y": 1, "w": 0, "h": 3}}]}]
+    def test_invalid_bbox_is_counted_and_later_lines_continue(self):
+        rows = [{
+            "image": Image.new("RGB", (50, 20), "white"),
+            "lines": [
+                {"text": "שלום", "bbox": {"x": 1, "y": 1, "w": 0, "h": 3}},
+                {"text": "בית", "bbox": {"x": 5, "y": 5, "w": 20, "h": 10}},
+            ],
+        }]
         result = evaluate_rows(rows, FakeReader(), config="pages")
-        self.assertEqual(result["lines_evaluated"], 0)
+        self.assertEqual(result["lines_evaluated"], 2)
         self.assertEqual(result["crop_or_dataset_errors"], 1)
+        self.assertEqual(result["per_sample"][0]["status"], "error")
+        self.assertEqual(result["per_sample"][1]["status"], "success")
 
 
 if __name__ == "__main__":
