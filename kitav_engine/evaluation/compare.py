@@ -191,6 +191,7 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
         candidates[key] = {
             "source": f"{source}.predictions",
             "lines": lines,
+            "coverage_complete": container.get("status", "success") == "success",
             "ignored_records_without_geometry": len(raw) - len(lines),
         }
 
@@ -205,6 +206,7 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
         candidates["r4d_geometry"] = {
             "source": "r4d.geometry.lines",
             "lines": lines,
+            "coverage_complete": isinstance(r4d, dict) and r4d.get("status", "success") == "success",
             "ignored_records_without_geometry": len(raw_r4d_lines) - len(lines),
         }
 
@@ -221,6 +223,12 @@ def _collect_line_candidates(engines: dict[str, Any]) -> dict[str, dict[str, Any
             candidates["r4d_geometry"] = {
                 "source": "heocr.r4d_line_reads",
                 "lines": lines,
+                "coverage_complete": (
+                    _has_complete_line_geometry(
+                        r4d_reads, heocr.get("r4d_line_count_supplied")
+                    )
+                    and not heocr.get("r4d_line_read_error")
+                ),
                 "ignored_records_without_geometry": len(r4d_reads) - len(lines),
             }
     return candidates
@@ -503,6 +511,7 @@ def _benchmark_all_engines(
             line_results[key] = {
                 "source": candidate["source"],
                 "engine_metadata": line_configuration,
+                "coverage_complete": candidate.get("coverage_complete", True),
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
                 **line_detection_metrics(
                     reference_lines, candidate["lines"], iou_threshold=iou_threshold
@@ -577,7 +586,11 @@ def _benchmark_all_engines(
                          if ocr_results[key]["wer"]["defined"] else float("inf")),
     )
     line_ranking = sorted(
-        (key for key, value in line_results.items() if isinstance(value, dict) and "f1" in value),
+        (
+            key for key, value in line_results.items()
+            if isinstance(value, dict) and "f1" in value
+            and value.get("coverage_complete") is True
+        ),
         key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
     )
     line_ocr_ranking = sorted(
