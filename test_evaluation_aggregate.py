@@ -224,6 +224,39 @@ class AggregateEvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same source image appears"):
             aggregate_reports([first, second])
 
+    def test_partial_segmentation_pages_remain_visible_but_are_not_aggregated_or_ranked(self):
+        reports = [
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=10, line_fp=0, line_fn=0,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+            _report(
+                human_verified=True, chars=100,
+                tesseract_edits=0, tesseract_units=100,
+                line_tp=1, line_fp=8, line_fn=9,
+                heocr_line_edits=0, heocr_line_units=100,
+            ),
+        ]
+        reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["coverage_complete"] = False
+
+        result = aggregate_reports(reports, ["page_a", "page_b"])
+        item = result["line_detection_engines"]["kitav_local"]
+
+        self.assertEqual(item["pages_present"], 2)
+        self.assertEqual(item["pages_expected"], 2)
+        self.assertEqual(item["pages_full_coverage"], 1)
+        self.assertEqual(item["pages_partial"], 1)
+        self.assertEqual(item["true_positive"], 10)
+        self.assertEqual(item["false_positive"], 0)
+        self.assertEqual(item["false_negative"], 0)
+        self.assertNotIn("kitav_local", result["rankings"]["line_detection_by_highest_f1"])
+
+        page = render_aggregate_html(result)
+        self.assertIn("חלקיים: 1", page)
+        self.assertIn("0.00%", page)
+
     def test_engine_versions_are_separated_in_multi_page_aggregates(self):
         reports = [
             _report(
