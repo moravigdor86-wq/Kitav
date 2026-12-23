@@ -28,7 +28,7 @@ def base_report(version="0.4.23"):
 
 
 class HeOCREnvironmentCheckTests(unittest.TestCase):
-    def test_verified_0422_with_models_enables_all_routes(self):
+    def test_verified_0423_with_models_enables_all_routes(self):
         caps = MODULE.derive_capabilities(base_report())
         self.assertTrue(caps["handwriting_line_reader_ready"])
         self.assertTrue(caps["whole_page_handwriting_route_ready"])
@@ -36,7 +36,7 @@ class HeOCREnvironmentCheckTests(unittest.TestCase):
         self.assertEqual(caps["recommended_install_status"], "ready")
 
     def test_old_or_newer_unpinned_package_is_not_accepted(self):
-        for version in ("0.4.21", "0.4.23", "unknown"):
+        for version in ("0.4.21", "0.4.22", "0.4.24", "unknown"):
             with self.subTest(version=version):
                 caps = MODULE.derive_capabilities(base_report(version))
                 self.assertFalse(caps["handwriting_line_reader_ready"])
@@ -60,21 +60,17 @@ class HeOCREnvironmentCheckTests(unittest.TestCase):
         self.assertEqual(caps["recommended_install_status"], "incomplete")
 
 
+    def test_python_314_is_supported_but_310_and_315_are_not(self):
+        self.assertTrue(MODULE.is_supported_python_version((3, 14)))
+        self.assertTrue(MODULE.is_supported_python_version((3, 13)))
+        self.assertFalse(MODULE.is_supported_python_version((3, 10)))
+        self.assertFalse(MODULE.is_supported_python_version((3, 15)))
+
+    def test_old_heocr_release_is_rejected(self):
+        result = MODULE.derive_capabilities(base_report(version="0.4.22"))
+        self.assertFalse(result["heocr_version_supported"])
+        self.assertFalse(result["handwriting_line_reader_ready"])
+
+
 if __name__ == "__main__":
     unittest.main()
-
-
-def test_python_314_is_supported_but_310_is_not():
-    from engines.heocr_environment_check import is_supported_python_version
-    assert is_supported_python_version((3, 14))
-    assert is_supported_python_version((3, 13))
-    assert not is_supported_python_version((3, 10))
-    assert not is_supported_python_version((3, 15))
-
-
-def test_old_heocr_release_is_rejected():
-    from engines.heocr_environment_check import derive_capabilities
-    report = base_report(version="0.4.22")
-    result = derive_capabilities(report)
-    assert result["heocr_version_supported"] is False
-    assert result["handwriting_line_reader_ready"] is False
