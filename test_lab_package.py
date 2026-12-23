@@ -16,9 +16,11 @@ def test_public_package_contains_expected_sources_and_no_private_samples():
         "test_r4d_pipeline.py", "test_install_scripts.py", "test_lab_tesseract_line_selection.py",
         "kitav_engine/evaluation/__init__.py", "kitav_engine/evaluation/metrics.py",
         "kitav_engine/evaluation/compare.py", "kitav_engine/evaluation/aggregate.py",
-        "kitav_engine/evaluation/annotate.html", "open_reference_annotator.bat",
+        "kitav_engine/evaluation/annotate.html", "kitav_engine/evaluation/run_hebrew_handwriting_benchmark.py",
+        "docs/HEBREW_HANDWRITING_DATASETS.md", "open_reference_annotator.bat",
         "השוואת_תוצאות.bat", "איחוד_תוצאות.bat",
         "test_evaluation_metrics.py", "test_evaluation_aggregate.py", "test_annotation_tool.py",
+        "test_hebrew_handwriting_benchmark.py",
         "kitav_engine/segmentation_lab/hybrid.py", "kitav_engine/segmentation_lab/geometry_refine.py",
         ".github/workflows/ci.yml",
     ]
@@ -34,6 +36,16 @@ def test_public_package_contains_expected_sources_and_no_private_samples():
     assert not model_files
     forbidden_suffixes = {".onnx", ".traineddata", ".mlmodel", ".safetensors", ".pt", ".pth"}
     assert not [p for p in ROOT.rglob("*") if p.is_file() and p.suffix.lower() in forbidden_suffixes]
+
+
+def test_hebrew_benchmark_runner_documents_access_and_keeps_reports_transcript_free():
+    runner = (ROOT / "kitav_engine" / "evaluation" / "run_hebrew_handwriting_benchmark.py").read_text(encoding="utf-8")
+    documentation = (ROOT / "docs" / "HEBREW_HANDWRITING_DATASETS.md").read_text(encoding="utf-8")
+    assert "ivrit-ai/hebrew-handwriting-ocr-benchmark" in runner
+    assert "metrics_including_blank_and_failed_reads" in runner
+    assert "No page images, reference text, OCR text" in runner
+    assert "Do not train or tune on this held-out test set." in documentation
+    assert "per-scan" in documentation
 
 
 def test_archival_model_manifest_is_explicit_about_private_availability():
