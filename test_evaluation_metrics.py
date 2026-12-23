@@ -366,6 +366,67 @@ class EvaluationMetricsTests(unittest.TestCase):
         self.assertEqual(per_line[0]["cer"]["edits"], 4)
         self.assertEqual(per_line[1]["cer"]["edits"], 0)
 
+    def test_completed_but_empty_ocr_outputs_are_scored_as_errors(self):
+        reference = {
+            "human_verified": True,
+            "text": "שלום עולם",
+            "lines": [{"bbox": [0, 0, 100, 20], "text": "שלום עולם"}],
+        }
+        engines = {
+            "heocr": {
+                "whole_page": {"text": ""},
+                "text_from_line_crops": "",
+                "line_evaluation_complete": True,
+                "line_count_supplied": 1,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": ""},
+                ],
+            },
+            "tesseract": {
+                "page_results": {
+                    "page_psm_6": {"status": "success", "text": ""},
+                },
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+
+        self.assertIn("heocr_whole_page", result["ocr_engines"])
+        self.assertIn("heocr_line_crops", result["ocr_engines"])
+        self.assertIn("tesseract_page_psm_6", result["ocr_engines"])
+        self.assertEqual(result["ocr_engines"]["heocr_whole_page"]["cer"]["rate"], 1.0)
+        self.assertTrue(result["ocr_engines"]["heocr_line_crops"]["coverage_complete"])
+        line_text = result["ocr_line_engines"]["heocr_line_crops"]["text"]
+        self.assertEqual(line_text["cer"]["rate"], 1.0)
+        self.assertEqual(line_text["per_line"][0]["status"], "evaluated")
+
+    def test_tesseract_line_coverage_rejects_extra_geometry_free_records(self):
+        reference = {
+            "human_verified": True,
+            "text": "שלום",
+            "lines": [{"bbox": [0, 0, 100, 20], "text": "שלום"}],
+        }
+        engines = {
+            "tesseract": {
+                "line_evaluation_complete": True,
+                "line_count_detected": 1,
+                "line_reads": [
+                    {"status": "success", "bbox": [0, 0, 100, 20], "text": "שלום"},
+                    {"status": "error", "text": ""},
+                ],
+            },
+        }
+        result = _benchmark_all_engines(
+            reference, engines, iou_threshold=0.5, ignore_whitespace=False
+        )
+        page = result["ocr_engines"]["tesseract_line_crops"]
+        line = result["ocr_line_engines"]["tesseract_line_crops"]
+
+        self.assertFalse(page["coverage_complete"])
+        self.assertFalse(line["coverage_complete"])
+        self.assertNotIn("tesseract_line_crops", result["rankings"]["line_ocr_by_lowest_cer_then_wer"])
+
     def test_per_line_ocr_metrics_penalize_failed_line_reads(self):
         reference = {
             "human_verified": True,
