@@ -47,6 +47,23 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('HANDWRITING_SEGMENTER_ONNX', source)
         self.assertIn('locate', source)
 
+    def test_windows_evaluation_launchers_call_local_tools(self):
+        compare=(ROOT/'השוואת_תוצאות.bat').read_text(encoding='utf-8')
+        self.assertIn('.venv-lab\\Scripts\\python.exe', compare)
+        self.assertIn('kitav_engine.evaluation.compare', compare)
+        self.assertIn('evaluation.json', compare)
+        self.assertIn('evaluation.html', compare)
+        self.assertIn('set "REFERENCE=%~1"', compare)
+        self.assertIn('set "PREDICTION=%~2"', compare)
+        self.assertIn('without surrounding quotation marks', compare)
+
+        aggregate=(ROOT/'איחוד_תוצאות.bat').read_text(encoding='utf-8')
+        self.assertIn('kitav_engine.evaluation.aggregate', aggregate)
+        self.assertIn('results\\aggregate.json', aggregate)
+        self.assertIn('results\\aggregate.html', aggregate)
+        self.assertIn('set "REPORTS=%*"', aggregate)
+        self.assertIn('quotation marks around every path', aggregate)
+
     def test_wsl_installer_pins_kraken_and_engine(self):
         script=(ROOT/'scripts'/'install_kraken_wsl.sh').read_text(encoding='utf-8')
         self.assertIn("kraken==7.0.2",script)
