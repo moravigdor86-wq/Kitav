@@ -139,6 +139,27 @@ jobs:
           assert report["accuracy_claim"] is False
           print("Kraken 7.3 runtime smoke verified.")
           PY
+          python - <<PY
+          import hashlib, json, pathlib
+          crop = pathlib.Path("results/kraken_7_3_smoke/synthetic_hebrew_line.png")
+          manifest = pathlib.Path("results/kraken_7_3_smoke/worker_manifest.json")
+          manifest.write_text(json.dumps({
+              "schema": "kitav_kraken_73_line_manifest.v1",
+              "source_sha256": hashlib.sha256(crop.read_bytes()).hexdigest(),
+              "segmentation_engine": "synthetic_ci_probe",
+              "lines": [{"index": 1, "crop": crop.as_posix(), "bbox": [0, 0, 1800, 180]}],
+          }, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+          PATH="$HOME/.venvs/kitav-kraken-7_3/bin:$PATH" "$HOME/.venvs/kitav-kraken-7_3/bin/python" engines/kraken_73_worker.py --manifest results/kraken_7_3_smoke/worker_manifest.json --output results/kraken_7_3_smoke/worker --root "$GITHUB_WORKSPACE"
+          python - <<PY
+          import json, pathlib
+          result = json.loads(pathlib.Path("results/kraken_7_3_smoke/worker/worker_result.json").read_text(encoding="utf-8"))
+          assert result["status"] in {"success", "partial"}
+          assert result["line_count_supplied"] == 1
+          assert result["line_evaluation_complete"] is True
+          assert result["model_md5"] == "e3411a453ce3b9e9efae3f8631d85762"
+          print("Kraken 7.3 KITAV line-crop worker verified.")
+          PY
       - name: Upload synthetic smoke report
         if: always()
         uses: actions/upload-artifact@v4
