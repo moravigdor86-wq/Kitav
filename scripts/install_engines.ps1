@@ -4,6 +4,33 @@ Set-Location $Root
 $Log = Join-Path $Root 'logs\install_engines.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $Log) | Out-Null
 function Log($m) { $line = "$(Get-Date -Format s) $m"; $line | Tee-Object -FilePath $Log -Append }
+function Find-HeOCRPython313 {
+  # Prefer the base lab interpreter when it is already Python 3.13 (64-bit).
+  if ($PythonVersion -eq '3.13') {
+    return @{Exe=$BasePy; Prefix=@(); Version='3.13'}
+  }
+
+  # Otherwise use the Windows Python launcher to select Python 3.13 explicitly.
+  $Launcher = Get-Command 'py' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($Launcher) {
+    & $Launcher.Source -3.13 -c 'import sys,struct; raise SystemExit(0 if sys.version_info[:2] == (3,13) and struct.calcsize("P") == 8 else 2)' *> $null
+    if ($LASTEXITCODE -eq 0) {
+      return @{Exe=$Launcher.Source; Prefix=@('-3.13'); Version='3.13'}
+    }
+  }
+
+  # Fallback for installations without the Python launcher.
+  foreach ($cmd in @('python.exe','python3.exe')) {
+    $candidate = Get-Command $cmd -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($candidate -and $candidate.Source -notmatch '\\WindowsApps\\') {
+      $info = @(& $candidate.Source -c 'import sys,struct; print(f"{sys.version_info.major}.{sys.version_info.minor}"); print(struct.calcsize("P") * 8)' 2>$null)
+      if ($LASTEXITCODE -eq 0 -and $info.Count -ge 2 -and $info[0].Trim() -eq '3.13' -and $info[1].Trim() -eq '64') {
+        return @{Exe=$candidate.Source; Prefix=@(); Version='3.13'}
+      }
+    }
+  }
+  return $null
+}
 
 $BasePy = Join-Path $Root '.venv-lab\Scripts\python.exe'
 if (-not (Test-Path $BasePy)) { Write-Host 'תחילה הפעל התקנת_מעבדה.bat'; exit 1 }
@@ -25,11 +52,21 @@ $ProbeOutput = Join-Path $Root 'results\heocr_environment_check.json'
 try {
   New-Item -ItemType Directory -Force -Path $ModelCache, (Split-Path $ProbeOutput) | Out-Null
   if (-not (Test-Path $HeocrPy)) {
-    & $BasePy -m venv (Join-Path $Root '.venv-heocr')
-    if ($LASTEXITCODE -ne 0) { throw 'יצירת .venv-heocr נכשלה' }
+    $HeocrBootstrap = Find-HeOCRPython313
+    if (-not $HeocrBootstrap) {
+      throw 'נדרש Python 3.13 64-bit עבור HeOCR. התקן Python 3.13 64-bit והפעל שוב; סביבת המעבדה הבסיסית יכולה להישאר בגרסה אחרת.'
+    }
+    Log 'Creating isolated HeOCR environment with Python 3.13 64-bit.'
+    $VenvArgs = @($HeocrBootstrap.Prefix) + @('-m','venv',(Join-Path $Root '.venv-heocr'))
+    & $HeocrBootstrap.Exe @VenvArgs
+    if ($LASTEXITCODE -ne 0) { throw 'יצירת .venv-heocr עם Python 3.13 נכשלה' }
   }
-  $HeocrPythonVersion = (& $HeocrPy -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>$null | Select-Object -Last 1).Trim()
-  if ($LASTEXITCODE -ne 0 -or $HeocrPythonVersion -notin @('3.11','3.12','3.13','3.14')) { throw "סביבת HeOCR משתמשת ב-Python לא נתמך: $HeocrPythonVersion" }
+  $HeocrInfo = @(& $HeocrPy -c 'import sys,struct; print(f"{sys.version_info.major}.{sys.version_info.minor}"); print(struct.calcsize("P") * 8)' 2>$null)
+  $HeocrPythonVersion = if ($HeocrInfo.Count -ge 1) { $HeocrInfo[0].Trim() } else { '' }
+  $HeocrPythonBits = if ($HeocrInfo.Count -ge 2) { $HeocrInfo[1].Trim() } else { '' }
+  if ($LASTEXITCODE -ne 0 -or $HeocrPythonVersion -ne '3.13' -or $HeocrPythonBits -ne '64') {
+    throw "סביבת HeOCR חייבת להיות Python 3.13 64-bit; נמצאה גרסה $HeocrPythonVersion ($HeocrPythonBits-bit). המתקין לא מחק או החליף סביבה קיימת. שנה את שם התיקייה .venv-heocr או הסר אותה ידנית, ואז הפעל שוב."
+  }
 
   & $HeocrPy -m pip --version
   if ($LASTEXITCODE -ne 0) { throw 'pip אינו זמין בסביבת HeOCR' }

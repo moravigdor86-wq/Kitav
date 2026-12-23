@@ -93,7 +93,7 @@ jobs:
 
 
   heocr-runtime:
-    name: HeOCR 0.4.23 runtime (Python 3.14 / ${{ matrix.os }})
+    name: HeOCR 0.4.23 runtime (Python 3.13 / ${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: "3.13"
       - name: Install the exact HeOCR runtime used by Kitav
         run: |
           python -m pip install --upgrade pip

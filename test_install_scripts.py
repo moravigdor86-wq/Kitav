@@ -77,6 +77,22 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('set "REPORTS=%*"', aggregate)
         self.assertIn('quotation marks around every path', aggregate)
 
+    def test_heocr_installer_uses_dedicated_python_313_64_bit(self):
+        script=(ROOT/'scripts'/'install_engines.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('function Find-HeOCRPython313', script)
+        self.assertIn("Prefix=@('-3.13')", script)
+        self.assertIn("$HeocrPythonVersion -ne '3.13'", script)
+        self.assertIn("$HeocrPythonBits -ne '64'", script)
+        self.assertNotIn("& $BasePy -m venv (Join-Path $Root '.venv-heocr')", script)
+
+    def test_heocr_dependency_pins_are_consistent(self):
+        requirements=(ROOT/'kitav_engine'/'requirements-heocr.txt').read_text(encoding='utf-8')
+        self.assertIn('heocr==0.4.23', requirements)
+        self.assertNotIn('heocr==0.4.22', requirements)
+        workflow=(ROOT/'.github'/'workflows'/'ci.yml').read_text(encoding='utf-8')
+        self.assertIn('HeOCR 0.4.23 runtime (Python 3.13', workflow)
+        self.assertIn('python-version: "3.13"', workflow)
+
     def test_stage1_heocr_launcher_runs_full_page_and_all_lines(self):
         script=(ROOT/'scripts'/'run_heocr_stage1.ps1').read_text(encoding='utf-8-sig')
         self.assertIn(".venv-heocr\\Scripts\\python.exe",script)
