@@ -247,10 +247,12 @@ class AggregateEvaluationTests(unittest.TestCase):
             detection["reference_lines"] = 10
 
         reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 10,
             "concordant_pairs": 3, "discordant_pairs": 0,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 3,
         }
         reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 10,
             "concordant_pairs": 1, "discordant_pairs": 2,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 3,
         }
@@ -286,10 +288,12 @@ class AggregateEvaluationTests(unittest.TestCase):
             ),
         ]
         reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 10,
             "concordant_pairs": 6, "discordant_pairs": 0,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 6,
         }
         reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 10,
             "concordant_pairs": 0, "discordant_pairs": 0,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 0,
         }
@@ -318,12 +322,14 @@ class AggregateEvaluationTests(unittest.TestCase):
             ),
         ]
         reports[0]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 10,
             "concordant_pairs": 4, "discordant_pairs": 1,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 5,
         }
         reports[1]["multi_engine_benchmark"]["reference"]["line_count"] = 1
         reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reference_lines"] = 1
         reports[1]["multi_engine_benchmark"]["line_detection_engines"]["kitav_local"]["reading_order"] = {
+            "matched_lines": 1,
             "concordant_pairs": 0, "discordant_pairs": 0,
             "predicted_ties": 0, "reference_ties": 0, "comparable_pairs": 0,
         }
