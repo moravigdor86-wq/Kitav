@@ -267,7 +267,9 @@ def reading_order_metrics(
             else:
                 discordant += 1
 
-    comparable = concordant + discordant
+    # A predicted tie is a failure to establish the expected relative order,
+    # so it remains in the denominator. Ties in the human reference are excluded.
+    comparable = concordant + discordant + predicted_ties
     return {
         "status": "evaluated" if comparable else "not_available",
         "matched_lines": len(matched),
@@ -278,7 +280,7 @@ def reading_order_metrics(
         "comparable_pairs": comparable,
         "accuracy": concordant / comparable if comparable else None,
         "method": "pairwise_order_concordance_among_bbox_iou_matched_lines",
-        "note": "This metric measures reading order only among geometrically matched lines; it does not measure line-detection F1.",
+        "note": "This metric measures reading order only among geometrically matched lines; predicted ties count as incorrect pairs, while reference ties are excluded. It does not measure line-detection F1.",
     }
 
 
