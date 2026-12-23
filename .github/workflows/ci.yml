@@ -80,6 +80,7 @@ jobs:
             engines/
             kitav_engine/
             scripts/
+            docs/
             test_*.py
             requirements*.txt
             *.bat
