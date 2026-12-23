@@ -78,4 +78,4 @@ CER/WER/F1 אינם מוצגים ללא תמלול אמת וסימון שורו�
 
 גרסה
 ----
-Kitav Lab 0.4.8 — Python 3.14 validation and streamlined Windows workflow.
+Kitav Lab 0.4.9 — HeOCR handwritten-line runtime smoke test.
