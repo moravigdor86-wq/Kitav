@@ -508,8 +508,8 @@ def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | Non
             installed_version = version_check.stdout.strip() if version_check.returncode == 0 else 'unknown'
         except Exception:
             installed_version = 'unknown'
-        if installed_version != '0.4.22':
-            return {'status': 'skipped', 'reason': f'נדרשת HeOCR 0.4.22; נמצאה גרסה {installed_version}. הפעל התקנת_מנועים.bat.'}
+        if installed_version != '0.4.23':
+            return {'status': 'skipped', 'reason': f'נדרשת HeOCR 0.4.23; נמצאה גרסה {installed_version}. הפעל התקנת_מנועים.bat.'}
         worker = ROOT / 'engines' / 'heocr_worker.py'
         args = [str(exe), str(worker), '--image', sample['image'], '--output', str(out),
                 '--engine-root', str(ENGINE_ROOT), '--root', str(ROOT), '--max-lines', '0']
