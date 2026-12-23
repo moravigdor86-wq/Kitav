@@ -161,7 +161,7 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('kitav-kraken-7_3', installer)
         self.assertIn('10.5281/zenodo.21788410', installer)
         self.assertIn('verify_kraken_7_3.py', installer)
-        self.assertIn('kraken==7.3', verifier)
+        self.assertIn('KRAKEN_VERSION = "7.3"', verifier)
         self.assertIn('f3d933d00dba8b47bbc2f11804cd32f0', verifier)
         self.assertIn('e3411a453ce3b9e9efae3f8631d85762', verifier)
         self.assertIn('accuracy_claim', verifier)
