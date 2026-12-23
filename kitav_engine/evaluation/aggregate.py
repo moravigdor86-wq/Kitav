@@ -90,6 +90,35 @@ def _line_detection_summary(items: list[dict[str, Any]], threshold: float) -> di
     }
 
 
+def _reading_order_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
+    concordant = 0
+    discordant = 0
+    predicted_ties = 0
+    reference_ties = 0
+    pages_with_order_pairs = 0
+    for item in items:
+        metric = item.get("reading_order")
+        if not isinstance(metric, dict):
+            continue
+        concordant += int(metric.get("concordant_pairs", 0))
+        discordant += int(metric.get("discordant_pairs", 0))
+        predicted_ties += int(metric.get("predicted_ties", 0))
+        reference_ties += int(metric.get("reference_ties", 0))
+        if int(metric.get("comparable_pairs", 0)) > 0:
+            pages_with_order_pairs += 1
+    comparable = concordant + discordant
+    return {
+        "concordant_pairs": concordant,
+        "discordant_pairs": discordant,
+        "predicted_ties": predicted_ties,
+        "reference_ties": reference_ties,
+        "comparable_pairs": comparable,
+        "pages_with_order_pairs": pages_with_order_pairs,
+        "accuracy": concordant / comparable if comparable else None,
+        "aggregation": "micro_average_pairwise_order_concordance",
+    }
+
+
 def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | None = None) -> dict[str, Any]:
     """Aggregate full-coverage page metrics; partial OCR runs remain visible but unranked."""
     if not reports:
@@ -194,6 +223,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             "pages_partial": len(items) - len(full),
             "pages_missing": max(0, len(verified_benchmarks) - len(items)),
             **_line_detection_summary(full, threshold),
+            "reading_order": _reading_order_summary(full),
         }
 
     ocr_line_results: dict[str, Any] = {}
@@ -258,6 +288,15 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
         ),
         key=lambda key: (-line_results[key]["f1"], -line_results[key]["recall"], -line_results[key]["precision"]),
     )
+    reading_order_ranking = sorted(
+        (
+            key for key, value in line_results.items()
+            if value["pages_full_coverage"] == len(verified_benchmarks)
+            and len(verified_benchmarks) > 0
+            and value.get("reading_order", {}).get("accuracy") is not None
+        ),
+        key=lambda key: -line_results[key]["reading_order"]["accuracy"],
+    )
 
     return {
         "schema": "kitav.evaluation.aggregate.v1",
@@ -289,6 +328,7 @@ def aggregate_reports(reports: list[dict[str, Any]], source_names: list[str] | N
             "ocr_by_lowest_cer_then_wer": ocr_ranking,
             "line_ocr_by_lowest_cer_then_wer": line_ocr_ranking,
             "line_detection_by_highest_f1": line_ranking,
+            "reading_order_by_highest_accuracy": reading_order_ranking,
         },
         "documents": [
             {
