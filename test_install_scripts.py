@@ -153,5 +153,24 @@ class InstallScriptTests(unittest.TestCase):
         self.assertIn('אינו מנסה להריץ kraken get',ps1)
         self.assertIsNone(re.search(r'^\s*kraken\s+get\s+', ps1, re.MULTILINE))
 
+    def test_public_kraken_73_installer_isolated_from_legacy_r4d(self):
+        installer=(ROOT/'scripts'/'install_kraken_7_3_wsl.sh').read_text(encoding='utf-8')
+        verifier=(ROOT/'scripts'/'verify_kraken_7_3.py').read_text(encoding='utf-8')
+        wrapper=(ROOT/'scripts'/'install_kraken_7_3_wsl.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('"kraken==7.3"', installer)
+        self.assertIn('kitav-kraken-7_3', installer)
+        self.assertIn('10.5281/zenodo.21788410', installer)
+        self.assertIn('verify_kraken_7_3.py', installer)
+        self.assertIn('kraken==7.3', verifier)
+        self.assertIn('f3d933d00dba8b47bbc2f11804cd32f0', verifier)
+        self.assertIn('e3411a453ce3b9e9efae3f8631d85762', verifier)
+        self.assertIn('accuracy_claim', verifier)
+        self.assertIn('install_kraken_7_3_wsl.sh', wrapper)
+        # Preserve the legacy R4D/HeOCR compatibility environment on Kraken 7.0.2.
+        legacy=(ROOT/'scripts'/'install_kraken_wsl.sh').read_text(encoding='utf-8')
+        self.assertIn('kraken==7.0.2', legacy)
+        manifest=(ROOT/'kitav_engine'/'archival_models.json').read_text(encoding='utf-8')
+        self.assertIn('"kraken_version": "7.0.2"', manifest)
+
 if __name__ == '__main__':
     unittest.main()

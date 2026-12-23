@@ -40,7 +40,9 @@ The image is copied into a local-only workspace. Do not upload personal samples 
 
 - Local Kitav segmentation lives under `kitav_engine/segmentation_lab`.
 - HeOCR 0.4.23 runs in its own Windows Python 3.13 64-bit environment (`.venv-heocr`), independently of the base lab environment. The installer checks the interpreter version and performs a local synthetic-line ONNX inference check before downloading the optional page segmenter. It does not overwrite an existing HeOCR environment created with another Python version. The stage-one report stores total, page, segmentation, and per-line runtimes plus raw confidence metadata when the engine exposes it; these values are diagnostic and are not calibrated accuracy probabilities. The stage-one runner independently refuses to start unless its interpreter is Python 3.13 64-bit.
-- Kraken runs in Linux/WSL2.
+- The legacy HeOCR R4D adapter remains isolated on Kraken 7.0.2 because its heocr-engine integration is pinned to that API. Do not upgrade this environment in place.
+- The separate public Kraken 7.3 track installs into ~/.venvs/kitav-kraken-7_3, downloads the version-pinned PP-OCRv6 medium model, and smoke-tests the package BLLA v2 model. On Windows, run scripts/install_kraken_7_3_wsl.ps1 from PowerShell; from WSL, run bash scripts/install_kraken_7_3_wsl.sh /path/to/Kitav. Results are written locally under results/kraken_7_3_smoke/.
+- BLLA v2 was not trained on Hebrew; its smoke test verifies inference execution, not Hebrew line-segmentation quality. PP-OCRv6 includes Hebrew training data, but its published Hebrew scores are in-domain random-split results and are not KITAV accuracy measurements.
 - Private/unpublished R4d/A1/R3h weights are explicitly not downloadable from archived DOI references.
 - Public Kraken baseline metadata is documented in `kitav_engine/public_kraken_baselines.json`; no model weights are committed.
 

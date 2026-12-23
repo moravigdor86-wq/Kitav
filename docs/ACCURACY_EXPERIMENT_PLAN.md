@@ -10,6 +10,17 @@ KITAV already has a paired Apache-vs-NC benchmark runner. In `--reader both` mod
 
 The next accuracy work should be experimental, not an immediate model replacement. The current gated test set is small (225 line crops / 10 writers according to its dataset documentation) and must remain held out. Do not tune preprocessing, language priors, decoding settings, or thresholds against this test set and then report the same set as independent evidence.
 
+## Public Kraken 7.3 candidate track
+
+The public Kraken path is deliberately separate from the legacy HeOCR R4D adapter.
+
+- Runtime: kraken==7.3 in a dedicated WSL2 environment at ~/.venvs/kitav-kraken-7_3. Do not change the legacy kitav-r4d environment, which remains pinned to Kraken 7.0.2 for its heocr-engine integration.
+- Layout candidate: BLLA v2, the default model packaged with Kraken 7.3, verified against the published model-file MD5. Its documented training corpus contains Latin, Arabic, and Greek scripts, not Hebrew. It is therefore a layout candidate to measure, not a Hebrew-capable default by assumption.
+- Recognition candidate: the version-pinned PP-OCRv6 medium model (Zenodo version DOI 10.5281/zenodo.21788410), verified against its published MD5 and loaded through Kraken 7.3. The model card lists Hebrew among its 44 languages and reports Hebrew CER/WER of 5.06%/14.21% on 3,426 lines. The test split is random within documents rather than document-disjoint; treat those scores as in-domain model-card results, not independent evidence for KITAV or for the 1964 letter.
+- The synthetic runtime check only proves that BLLA and PP-OCRv6 load and execute. No synthetic output may be reported as real handwriting accuracy. The user document remains local and will be evaluated only after a human-verified reference is available.
+
+The two model roles must be measured separately: BLLA line geometry (precision/recall/F1, missed/split/merged lines and reading order) and PP-OCRv6 recognition on identical human-verified line crops (CER/WER, including blank/error penalties).
+
 ## Code audit: verified in the current branch
 
 ### Existing strengths
@@ -35,7 +46,7 @@ The next accuracy work should be experimental, not an immediate model replacemen
 
 Every experiment must record:
 - dataset id, config, split, and access/licence revision where available;
-- exact HeOCR package version, reader/model identifier, model hashes, and licence;
+- exact engine/package version, reader and segmentation model identifiers, model hashes, and licences;
 - preprocessing variant and all parameter values;
 - reader settings (including scale/TTA count), runtime versions, and device/provider;
 - sample count, successful reads, blank outputs, read exceptions, and preparation failures;
