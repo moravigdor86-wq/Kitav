@@ -126,8 +126,12 @@ class EvaluationMetricsTests(unittest.TestCase):
         )
 
         self.assertEqual(
-            result["ocr_engines"]["heocr_line_crops"]["engine_metadata"]["package_version"],
+            result["ocr_engines"]["heocr_line_crops"]["engine_metadata"]["reader"]["package_version"],
             "0.4.22",
+        )
+        self.assertEqual(
+            result["ocr_engines"]["heocr_line_crops"]["engine_metadata"]["segmentation_engine"],
+            "kitav_hybrid_multiview_curved_v2",
         )
         self.assertEqual(
             result["ocr_engines"]["tesseract_page_psm_6"]["engine_metadata"]["version"],
