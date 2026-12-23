@@ -802,14 +802,23 @@ def _render_html_report(result: dict[str, Any]) -> str:
             "partial_identity": "אימות חלקי בלבד — חסרה טביעת מקור באחד הקבצים",
             "not_available": "לא ניתן לאמת את זהות התמונה",
         }.get(status, str(status))
+        dimensions = identity.get("dimensions")
+        dimensions = dimensions if isinstance(dimensions, dict) else {}
         dimensions_label = (
             "ממדי התמונה תואמים"
-            if identity.get("dimensions_status") == "verified_match"
+            if dimensions.get("status") == "verified_match"
             else "ממדי התמונה לא אומתו"
+        )
+        dimension_values = dimensions.get("reference") or {}
+        dimension_values = dimension_values if isinstance(dimension_values, dict) else {}
+        dimensions_text = (
+            f'{dimension_values.get("width")}×{dimension_values.get("height")}'
+            if dimension_values.get("width") is not None and dimension_values.get("height") is not None
+            else "לא זמינים"
         )
         sections.append(
             f'<section><h2>זהות מסמך המקור</h2><p class="status">{esc(label)}</p>'
-            f'<p class="hint">{esc(dimensions_label)}</p></section>'
+            f'<p class="hint">{esc(dimensions_label)} · ממדים: {esc(dimensions_text)} פיקסלים</p></section>'
         )
 
     if benchmark:
