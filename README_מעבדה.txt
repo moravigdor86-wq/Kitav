@@ -76,6 +76,17 @@ CER/WER/F1 אינם מוצגים ללא תמלול אמת וסימון שורו�
 המסמכים שהמשתמש בודק נשארים במחשב שלו. אין להוסיף תמונות, תמלולים, קובצי results או lab_workspace למאגר ציבורי.
 השתמשו ב-.gitignore המצורף. אם נדרשת בדיקה של מסמך פרטי ב-GitHub Actions, יש להשתמש במאגר פרטי ובאישור מפורש; ברירת המחדל היא בדיקות סינתטיות בלבד.
 
+בדיקת כתב יד עברי מול מאגר ivrit.ai
+------------------------------------
+קיים כלי בדיקה מקומי למאגר הייחוס העברי ivrit.ai. לפני שימוש יש לקרוא את docs/HEBREW_HANDWRITING_DATASETS.md, להיכנס לחשבון Hugging Face ולאשר את תנאי המאגר. ההורדה והמטמון נשארים במחשב המקומי; CI אינו מוריד את המאגר.
+
+בסביבת HeOCR:
+1. .venv-heocr\Scripts\python.exe -m pip install datasets
+2. hf auth login
+3. .venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --config lines --split test
+
+לבדיקה קצרה הוסף --max-samples 10 --fast. הרצה מלאה משתמשת בשלוש סקאלות הרוחב של המפענח. הדוח מכיל מדדים ומספרי דגימות בלבד, בלי תמונות ובלי תמלולים. בדיקת lines מודדת קריאת שורות חתוכות מראש ואינה מודדת חלוקת שורות. בדיקת pages משתמשת בתיבות השורות המאומתות ואינה מודדת חלוקה אוטומטית.
+
 גרסה
 ----
-Kitav Lab 0.4.9 — HeOCR handwritten-line runtime smoke test.
+Kitav Lab 0.4.10 — Hebrew handwriting benchmark runner.
