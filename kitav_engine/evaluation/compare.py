@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from .metrics import (
-    character_error_rate, evaluate_document_payloads, line_detection_metrics, word_error_rate,
+    character_error_rate, evaluate_document_payloads, line_detection_metrics,
+    reading_order_metrics, word_error_rate,
 )
 
 
@@ -508,13 +509,17 @@ def _benchmark_all_engines(
                     "selected_segmenter": key,
                 }
             )
+            geometry_metrics = line_detection_metrics(
+                reference_lines, candidate["lines"], iou_threshold=iou_threshold
+            )
             line_results[key] = {
                 "source": candidate["source"],
                 "engine_metadata": line_configuration,
                 "coverage_complete": candidate.get("coverage_complete", True),
                 "ignored_records_without_geometry": candidate["ignored_records_without_geometry"],
-                **line_detection_metrics(
-                    reference_lines, candidate["lines"], iou_threshold=iou_threshold
+                **geometry_metrics,
+                "reading_order": reading_order_metrics(
+                    reference_lines, candidate["lines"], geometry_metrics["matches"]
                 ),
             }
         for key, candidate in ocr_line_candidates.items():
@@ -551,11 +556,17 @@ def _benchmark_all_engines(
                         "true_positive": geometry["true_positive"],
                         "false_positive": geometry["false_positive"],
                         "false_negative": geometry["false_negative"],
+                        "reading_order": reading_order_metrics(
+                            reference_lines, candidate["lines"], geometry["matches"]
+                        ),
                     }
                     if candidate["coverage_complete"]
                     else {
                         "status": "partial_not_comparable",
                         "reason": "OCR line crops were explicitly capped; use the dedicated segmentation table for full-page line F1.",
+                        "reading_order": reading_order_metrics(
+                            reference_lines, candidate["lines"], geometry["matches"]
+                        ),
                     }
                 ),
                 "text": _evaluate_line_text(
@@ -605,6 +616,14 @@ def _benchmark_all_engines(
             if ocr_line_results[key]["text"]["wer"]["defined"] else float("inf"),
         ),
     )
+    reading_order_ranking = sorted(
+        (
+            key for key, value in line_results.items()
+            if value.get("coverage_complete") is True
+            and value.get("reading_order", {}).get("accuracy") is not None
+        ),
+        key=lambda key: -line_results[key]["reading_order"]["accuracy"],
+    )
 
     return {
         "schema": "kitav.multi_engine_benchmark.v1",
@@ -625,6 +644,7 @@ def _benchmark_all_engines(
         "rankings": {
             "ocr_by_lowest_cer_then_wer": ocr_ranking,
             "line_detection_by_highest_f1": line_ranking,
+            "reading_order_by_highest_accuracy": reading_order_ranking,
             "line_ocr_by_lowest_cer_then_wer": line_ocr_ranking,
         },
         "automatic_selection": {
