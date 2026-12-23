@@ -441,6 +441,7 @@ def main() -> int:
         "blank_outputs": report["blank_outputs"],
         "read_errors": report["read_errors"],
         "metrics_including_blank_and_failed_reads": report["metrics_including_blank_and_failed_reads"],
+        "metrics_excluding_blank_and_failed_reads": report["metrics_excluding_blank_and_failed_reads"],
     }, ensure_ascii=False, indent=2))
     return 0 if report["lines_evaluated"] > 0 and report["crop_or_dataset_errors"] == 0 else 1
 
