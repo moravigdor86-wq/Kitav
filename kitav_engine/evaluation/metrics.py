@@ -313,9 +313,13 @@ def evaluate_document_payloads(
     }
 
     if "lines" in reference and "lines" in prediction:
-        result["line_detection"] = line_detection_metrics(
+        line_metrics = line_detection_metrics(
             reference["lines"], prediction["lines"], iou_threshold=iou_threshold
         )
+        line_metrics["reading_order"] = reading_order_metrics(
+            reference["lines"], prediction["lines"], line_metrics["matches"]
+        )
+        result["line_detection"] = line_metrics
     else:
         result["line_detection"] = {
             "status": "not_available",
