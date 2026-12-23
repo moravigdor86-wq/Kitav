@@ -598,7 +598,7 @@ def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | Non
             return {'status': 'error', 'reason': 'חלק מחיתוכי השורות חסרים או נמצאים מחוץ לתיקיית KITAV; ההרצה לא בוצעה כדי למנוע השוואה לא הוגנת.'}
         manifest_path.write_text(json.dumps({
             'schema': 'kitav_kraken_73_line_manifest.v1',
-            'source_sha256': sample.get('sha256'),
+            'source_sha256': sha256(Path(sample['image'])),
             'segmentation_engine': 'kitav_hybrid_multiview_curved_v2',
             'lines': manifest_lines,
         }, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -616,6 +616,8 @@ def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | Non
             worker = ROOT / 'engines' / 'kraken_73_worker.py'
             args = [str(exe), str(worker), '--manifest', str(manifest_path), '--output', str(out), '--root', str(ROOT)]
         env = os.environ.copy()
+        if os.name != 'nt':
+            env['PATH'] = str(exe.parent) + os.pathsep + env.get('PATH', '')
         env['TOKENIZERS_PARALLELISM'] = 'false'
         timeout = 3600
     else:
