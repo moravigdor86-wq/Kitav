@@ -68,6 +68,20 @@ python -m kitav_engine.evaluation.aggregate results/page1/evaluation.json result
 
 This writes JSON and HTML aggregate reports. CER/WER use micro-averaging (total edits divided by total reference units); line F1 is recomputed from summed TP/FP/FN using only pages where the segmentation run completed fully; pairwise reading-order concordance is aggregated separately from line detection. Partial segmentation pages remain visible in coverage counts but are excluded from aggregate line F1 and rankings. Only pages explicitly marked `human_verified: true` whose source image SHA-256 was computed locally and matches the lab run contribute to aggregate metrics. Pages without a computed source match are listed but excluded. The same source image cannot be counted twice. Engine versions and relevant model SHA-256 fingerprints are stored with the comparison; the aggregate separates different engine/model configurations instead of combining them. A configuration receives a ranking only when it has complete coverage across all eligible pages. The aggregate contains no transcripts. On Windows, `השוואת_תוצאות.bat` starts a per-document comparison and `איחוד_תוצאות.bat` combines page reports.
 
+## Hebrew handwriting benchmark
+
+The repository includes a local runner for the gated ivrit.ai Hebrew handwriting benchmark. Read [the dataset and rights notes](docs/HEBREW_HANDWRITING_DATASETS.md) first. The dataset requires the user to accept its access terms; CI never downloads it.
+
+In the HeOCR environment, install the optional client and authenticate locally:
+
+```powershell
+.venv-heocr\Scripts\python.exe -m pip install datasets
+hf auth login
+.venv-heocr\Scripts\python.exe -m kitav_engine.evaluation.run_hebrew_handwriting_benchmark --config lines --split test
+```
+
+Use `--max-samples 10 --fast` for a short smoke run. The full run uses all model width scales. The report stores metrics and sample indices only, not images or transcripts. The `lines` config measures recognition on gold line crops; it does not measure line segmentation. The `pages` config also uses gold page boxes to crop the lines and still does not measure automatic segmentation. Full-page segmentation must be evaluated separately with the local reference annotator and KITAV comparison workflow.
+
 ## Evaluation integrity
 
 Synthetic regression tests validate segmentation geometry, API contracts, metadata, privacy, and failure handling. HeOCR/Kraken contract tests may use mocks. CER/WER/F1 on handwritten content require independently verified human transcripts and line annotations; synthetic CI results do not establish OCR accuracy.
