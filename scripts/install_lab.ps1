@@ -5,7 +5,7 @@ $Log = Join-Path $Root 'logs\install_lab.log'
 New-Item -ItemType Directory -Force -Path (Split-Path $Log) | Out-Null
 function Log($m) { $line = "$(Get-Date -Format s) $m"; $line | Tee-Object -FilePath $Log -Append }
 function Find-Python {
-  foreach ($v in @('3.13','3.12','3.11')) {
+  foreach ($v in @('3.14','3.13','3.12','3.11')) {
     if (Get-Command py -ErrorAction SilentlyContinue) {
       & py ("-"+$v) -c 'import sys,struct; print(sys.version.split()[0]); raise SystemExit(0 if struct.calcsize("P")==8 else 2)' *> $null
       if ($LASTEXITCODE -eq 0) { return @{Exe='py'; Prefix=@('-'+$v); Version=$v} }
@@ -15,10 +15,10 @@ function Find-Python {
     $c = Get-Command $cmd -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($c -and $c.Source -notmatch '\\WindowsApps\\') {
       $v = & $c.Source -c 'import sys,struct; print(f"{sys.version_info.major}.{sys.version_info.minor}"); print("64" if struct.calcsize("P")==8 else "32")' 2>$null
-      if ($LASTEXITCODE -eq 0 -and $v.Count -ge 2 -and $v[1] -eq '64' -and $v[0] -in @('3.13','3.12','3.11')) { return @{Exe=$c.Source; Prefix=@(); Version=$v[0]} }
+      if ($LASTEXITCODE -eq 0 -and $v.Count -ge 2 -and $v[1] -eq '64' -and $v[0] -in @('3.14','3.13','3.12','3.11')) { return @{Exe=$c.Source; Prefix=@(); Version=$v[0]} }
     }
   }
-  throw 'לא נמצא Python 64-bit בגרסה 3.11–3.13. התקן Python 3.13 64-bit מאתר python.org והפעל שוב.'
+  throw 'לא נמצא Python 64-bit בגרסה 3.11–3.14. התקן Python 3.14 או 3.13 64-bit מאתר python.org והפעל שוב.'
 }
 try {
   $py = Find-Python
