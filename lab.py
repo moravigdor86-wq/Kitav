@@ -259,12 +259,19 @@ def run_hybrid_segmentation(sample: dict, stamp: str) -> dict[str, Any]:
             sheet.paste(card, ((i % columns) * 700, (i // columns) * 118))
         contact.parent.mkdir(parents=True, exist_ok=True)
         sheet.save(contact, format='PNG', optimize=True)
+    line_crops = [
+        {'crop': path.resolve().relative_to(ROOT.resolve()).as_posix(),
+         'bbox': item.get('bbox')}
+        for item, path in zip(record.get('predictions', []), crop_paths)
+        if path.is_file() and isinstance(item.get('bbox'), list) and len(item['bbox']) == 4
+    ]
     return {'status': 'success' if not record.get('error') else 'error',
             'run_id': run_id, 'line_count': len(record.get('predictions', [])),
             'diagnostics': record.get('diagnostics', {}),
             'preview': str(report_preview) if report_preview.is_file() else None,
             'contact_sheet': str(contact) if contact.is_file() else None,
-            'error': record.get('error'), 'predictions': record.get('predictions', [])}
+            'error': record.get('error'), 'predictions': record.get('predictions', []),
+            'line_crops': line_crops}
 
 
 
@@ -492,7 +499,8 @@ def run_tesseract(sample: dict, local_result: dict, stamp: str) -> dict[str, Any
             'artifacts': str(out_dir)}
 
 
-def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | None = None) -> dict[str, Any]:
+def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | None = None,
+               line_crops: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     out = RESULTS / stamp / env_kind
     out.mkdir(parents=True, exist_ok=True)
     target = out / 'worker_result.json'
@@ -555,6 +563,56 @@ def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | Non
                     '--model-dir', str(MODEL_DIR_R4D), '--manifest', str(MODEL_MANIFEST), '--device', 'cpu']
             env = os.environ.copy()
             timeout = 3600
+    elif env_kind == 'kraken73':
+        if not line_crops:
+            return {'status': 'skipped', 'reason': 'לא התקבלו חיתוכי שורות מלאים ממנוע החלוקה המשולב.'}
+        status_path = ROOT / 'kraken_7_3_status.json'
+        if not status_path.is_file():
+            return {'status': 'skipped', 'reason': 'Kraken 7.3 לא הותקן. הפעל scripts/install_kraken_7_3_wsl.ps1.'}
+        try:
+            install_status = json.loads(status_path.read_text(encoding='utf-8'))
+        except Exception as exc:
+            return {'status': 'error', 'reason': f'קובץ סטטוס Kraken 7.3 אינו תקין: {exc}'}
+        if install_status.get('status') != 'ready':
+            return {'status': 'skipped', 'reason': 'סטטוס סביבת Kraken 7.3 אינו ready.'}
+        manifest_path = out / 'line_manifest.json'
+        manifest_lines = []
+        for index, item in enumerate(line_crops, 1):
+            crop_value = item.get('crop')
+            bbox = item.get('bbox')
+            if not isinstance(crop_value, str) or not isinstance(bbox, list) or len(bbox) != 4:
+                continue
+            crop_path = (ROOT / crop_value).resolve()
+            try:
+                relative_crop = crop_path.relative_to(ROOT.resolve()).as_posix()
+            except ValueError:
+                continue
+            if crop_path.is_file():
+                manifest_lines.append({'index': index, 'crop': relative_crop, 'bbox': bbox})
+        if len(manifest_lines) != len(line_crops):
+            return {'status': 'error', 'reason': 'חלק מחיתוכי השורות חסרים או נמצאים מחוץ לתיקיית KITAV; ההרצה לא בוצעה כדי למנוע השוואה לא הוגנת.'}
+        manifest_path.write_text(json.dumps({
+            'schema': 'kitav_kraken_73_line_manifest.v1',
+            'source_sha256': sample.get('sha256'),
+            'segmentation_engine': 'kitav_hybrid_multiview_curved_v2',
+            'lines': manifest_lines,
+        }, ensure_ascii=False, indent=2), encoding='utf-8')
+        if os.name == 'nt':
+            powershell = shutil.which('powershell.exe') or shutil.which('pwsh.exe') or shutil.which('powershell')
+            if not powershell:
+                return {'status': 'skipped', 'reason': 'PowerShell אינו זמין להפעלת Kraken 7.3 דרך WSL2.'}
+            worker = ROOT / 'scripts' / 'run_kraken_7_3_wsl.ps1'
+            args = [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(worker),
+                    '-Manifest', str(manifest_path), '-Output', str(out)]
+        else:
+            exe = Path.home() / '.venvs' / 'kitav-kraken-7_3' / 'bin' / 'python'
+            if not exe.is_file():
+                return {'status': 'skipped', 'reason': 'סביבת Kraken 7.3 לא נמצאה ב-~/.venvs/kitav-kraken-7_3. הרץ scripts/install_kraken_7_3_wsl.sh.'}
+            worker = ROOT / 'engines' / 'kraken_73_worker.py'
+            args = [str(exe), str(worker), '--manifest', str(manifest_path), '--output', str(out), '--root', str(ROOT)]
+        env = os.environ.copy()
+        env['TOKENIZERS_PARALLELISM'] = 'false'
+        timeout = 3600
     else:
         return {'status': 'skipped', 'reason': f'Unknown worker kind: {env_kind}'}
 
@@ -578,7 +636,7 @@ def run_worker(env_kind: str, sample: dict, stamp: str, r4d_geometry: Path | Non
         return {'status': 'error', 'reason': f'{type(exc).__name__}: {exc}', 'traceback': traceback.format_exc()}
 
 
-def make_report(stamp: str, inventory: dict, sample: dict, local: dict, hybrid: dict, selection: dict, tess: dict, heocr: dict, r4d: dict) -> Path:
+def make_report(stamp: str, inventory: dict, sample: dict, local: dict, hybrid: dict, selection: dict, tess: dict, heocr: dict, r4d: dict, kraken73: dict) -> Path:
     import html
     report_dir = RESULTS / stamp
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -603,7 +661,7 @@ def make_report(stamp: str, inventory: dict, sample: dict, local: dict, hybrid: 
             'sample': {'id': sample['sample_id'], 'path': str(sample_image.resolve().relative_to(ROOT.resolve())),
                        'sha256': sha256(sample_image), **sample_dimensions},
             'environment': inventory, 'engines': {'kitav_local_segmentation': local, 'kitav_hybrid_segmentation': hybrid, 'automatic_selection': selection,
-                'tesseract': tess, 'heocr': heocr, 'r4d': r4d},
+                'tesseract': tess, 'heocr': heocr, 'r4d': r4d, 'kraken73': kraken73},
             'scope_note': 'This is a diagnostic engineering run. There is no verified human transcription ground truth; OCR accuracy and line segmentation F1 cannot be computed.'}
     (report_dir/'results.json').write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
     def status_badge(obj):
@@ -621,13 +679,15 @@ body{{font-family:Arial,sans-serif;background:#f3f5f8;color:#182230;margin:0;pad
 <div class="card"><h3>בחירה אוטומטית</h3><p><b>{html.escape(str(selection.get('selected_engine') or 'אין'))}</b></p><p>{html.escape(str(selection.get('reason') or ''))}</p><p class="muted">{html.escape(str(selection.get('warning') or ''))}</p></div>
 <div class="card"><h3>Tesseract עברית</h3>{status_badge(tess)}<p>גרסה: {html.escape(str(tess.get('version','—')))}</p><p>שורות: {tess.get('line_count','—')}</p></div>
 <div class="card"><h3>HeOCR — סביבת מנוע מבודדת</h3>{status_badge(heocr)}<p>{html.escape(str(heocr.get('reason') or heocr.get('note') or ''))}</p><p>גרסה: {html.escape(str(heocr.get('version','—')))} · חיתוכים שסופקו: {heocr.get('line_count_supplied','—')} · קריאות שורה מוצלחות: {heocr.get('line_read_success_count','—')}</p></div>
-<div class="card"><h3>Kraken / R4d + A1 + R3h</h3>{status_badge(r4d)}<p>{html.escape(str(r4d.get('reason') or r4d.get('note') or ''))}</p><p>שורות: {r4d.get('line_count','—')}</p><p>{html.escape(str(r4d.get('recognition_scope_warning') or ''))}</p></div></div>
+<div class="card"><h3>Kraken / R4d + A1 + R3h</h3>{status_badge(r4d)}<p>{html.escape(str(r4d.get('reason') or r4d.get('note') or ''))}</p><p>שורות: {r4d.get('line_count','—')}</p><p>{html.escape(str(r4d.get('recognition_scope_warning') or ''))}</p></div>
+<div class="card"><h3>Kraken 7.3 — PP-OCRv6</h3>{status_badge(kraken73)}<p>שורות שסופקו: {kraken73.get('line_count_supplied','—')} · שגיאות: {kraken73.get('line_read_error_count','—')} · ריקות: {kraken73.get('blank_line_count','—')}</p><p>{html.escape(str(kraken73.get('recognition_scope_warning') or kraken73.get('reason') or ''))}</p></div></div>
 <section><h2>סביבת הרצה</h2><pre>{json_pre(inventory)}</pre></section>
 <section><h2>תוצאות חלוקה מקומית — מנוע בסיס</h2><pre>{json_pre(local)}</pre></section>
 <section><h2>תוצאות מנוע החלוקה המשולב</h2><pre>{json_pre(hybrid)}</pre></section>
 <section><h2>החלטת הנתב האוטומטי</h2><pre>{json_pre(selection)}</pre></section>
 <section><h2>תוצאות OCR</h2><h3>Tesseract</h3><pre>{json_pre(tess)}</pre><h3>HeOCR</h3><pre>{json_pre(heocr)}</pre></section>
 <section><h2>R4d</h2><pre>{json_pre(r4d)}</pre></section>
+<section><h2>Kraken 7.3 — PP-OCRv6 על חיתוכי KITAV</h2><pre>{json_pre(kraken73)}</pre></section>
 <section><h2>הערת שימוש</h2><p>הדוח נועד לאבחון סביבת המעבדה ולשמירת תוצאות הרצה. אין להשתמש בתוצאה שנבחרה כטקסט מאומת. יש לתקן ולסמן ידנית מספר עמודים לפני חישוב מדדי דיוק.</p></section></main></html>"""
     path=report_dir/'report.html'; path.write_text(body, encoding='utf-8')
     return path
@@ -661,11 +721,12 @@ def run_all(image_path: Path) -> int:
     r4d = run_worker('r4d', sample, stamp)
     r4d_geometry = (RESULTS / stamp / 'r4d' / 'geometry.json')
     heocr = run_worker('heocr', sample, stamp, r4d_geometry=r4d_geometry if r4d_geometry.is_file() else None)
-    report = make_report(stamp, inventory, sample, local, hybrid, selection, tess, heocr, r4d)
+    kraken73 = run_worker('kraken73', sample, stamp, line_crops=hybrid.get('line_crops'))
+    report = make_report(stamp, inventory, sample, local, hybrid, selection, tess, heocr, r4d, kraken73)
     latest = RESULTS/'latest.txt'; latest.write_text(str(report.relative_to(ROOT)), encoding='utf-8')
     summary = {'report': str(report), 'sample_sha256': sha256(Path(sample['image'])),
                'local_lines': local.get('line_count'), 'hybrid_lines': hybrid.get('line_count'), 'hybrid_score': hybrid.get('diagnostics',{}).get('page_structural_score'), 'selected_engine': selection.get('selected_engine'), 'tesseract_status': tess.get('status'),
-               'heocr_status': heocr.get('status'), 'r4d_status': r4d.get('status')}
+               'heocr_status': heocr.get('status'), 'r4d_status': r4d.get('status'), 'kraken73_status': kraken73.get('status')}
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if local.get('status') == 'success' and hybrid.get('status') == 'success' else 1
 
