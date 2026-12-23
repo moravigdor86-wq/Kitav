@@ -130,7 +130,8 @@ class HeOCRWorkerTests(unittest.TestCase):
             self.assertEqual(report["status"], "ready_native")
             self.assertEqual(report["mode"], "native")
             self.assertEqual(report["probe_language"], "heb")
-            self.assertEqual(commands[-1][commands[-1].index("--tessdata-dir") + 1], str(tessdata))
+            probed_tessdata = Path(commands[-1][commands[-1].index("--tessdata-dir") + 1]).resolve()
+            self.assertEqual(probed_tessdata, tessdata.resolve())
             self.assertFalse(overlay_root.exists())
 
     def test_native_tsv_config_is_rejected_when_runtime_probe_fails(self):
