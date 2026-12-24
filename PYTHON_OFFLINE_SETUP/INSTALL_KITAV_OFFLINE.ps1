@@ -73,12 +73,12 @@ try {
                 $status = "Existing interpreter"
             } else {
                 $pattern = [string]$item.installer
-                $matches = @(Get-ChildItem (Join-Path $Root $pattern) -File -ErrorAction SilentlyContinue)
-                if ($matches.Count -ne 1) { throw "Expected one local installer for $version; found $($matches.Count)." }
-                $sig = Get-AuthenticodeSignature -FilePath $matches[0].FullName
+                $installerFiles = @(Get-ChildItem (Join-Path $Root $pattern) -File -ErrorAction SilentlyContinue)
+                if ($installerFiles.Count -ne 1) { throw "Expected one local installer for $version; found $($installerFiles.Count)." }
+                $sig = Get-AuthenticodeSignature -FilePath $installerFiles[0].FullName
                 if ($sig.Status -ne "Valid") { throw "Installer signature check failed: $($sig.Status)." }
                 Write-Host "Installing missing Python $version..." -ForegroundColor Yellow
-                $proc = Start-Process -FilePath $matches[0].FullName -ArgumentList @("/quiet","InstallAllUsers=0","PrependPath=0","Include_launcher=1","Include_test=0") -Wait -PassThru
+                $proc = Start-Process -FilePath $installerFiles[0].FullName -ArgumentList @("/quiet","InstallAllUsers=0","PrependPath=0","Include_launcher=1","Include_test=0") -Wait -PassThru
                 if ($proc.ExitCode -notin @(0,3010)) { throw "Python installer exit code: $($proc.ExitCode)." }
                 $exe = Find-Python $version
                 if (-not $exe) { throw "Installer finished, but Python $version could not be detected." }
