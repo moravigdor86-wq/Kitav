@@ -1,0 +1,4 @@
+# Add only packages this kit is intended to provide.
+# Pin versions after deciding the target application requirements.
+# Example:
+# pillow==11.3.0
