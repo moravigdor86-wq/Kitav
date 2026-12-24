@@ -1,0 +1,296 @@
+{
+  "schema": "kitav.mishkefet_same_crops.v1",
+  "created_utc": "2026-12-24T13:19:48.300782+00:00",
+  "source_document": {
+    "label": "private Hebrew handwritten letter, 1964",
+    "expected_source_sha256": "339f4e50b5ac9167d60039b20dbce57afcbb5517e78ad2b7e3ce4e97a714954b",
+    "source_image_present_in_package": false,
+    "line_crops_count": 24,
+    "all_crop_hashes_match": true
+  },
+  "engine": {
+    "name": "Mishkefet-v1",
+    "repository": "https://github.com/itayinbarr/heb-ocr",
+    "repository_commit_expected": "19b7c158d14e9293e0806f909f1d497cc4784eaf",
+    "weights_repository": "itayinbar/Mishkefet-v1",
+    "weights_sha256": "0dfb82e440ebfa9dd61f562ad36a83ec41c23904eacd96623c3bd8f6fd850b88",
+    "char_lm_sha256": "60e6b974e797c74e2c543b27bfe1f9b02e8e8960594cfde7dc452553e4be2161",
+    "python": "3.15.0 (tags/v3.15.0:d220409, Oct  9 2026, 11:55:56) [MSC v.1951 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "torch": "2.14.0+cpu",
+    "numpy": "2.5.5",
+    "Pillow": "13.0.0",
+    "opencv": "5.1.0",
+    "device": "cpu",
+    "threads": 4,
+    "model_load_seconds": 0.825
+  },
+  "configurations": {
+    "greedy_no_lm_tta1": {
+      "beam_width": 0,
+      "language_model": null,
+      "tta": 1,
+      "runtime_seconds": 14.34
+    },
+    "charlm_beam12_tta3": {
+      "beam_width": 12,
+      "char_lm_order": 6,
+      "lm_weight": 0.4,
+      "tta": 3,
+      "runtime_seconds": 67.546
+    }
+  },
+  "accuracy_evaluation": {
+    "cer": null,
+    "wer": null,
+    "reason": "No independent human-verified transcription is available."
+  },
+  "lines": [
+    {
+      "line": 1,
+      "crop": "line_001.png",
+      "crop_sha256": "8a912326ce103eee826d874413575cb892f467955ce6ece622387df7672e0603",
+      "width_px": 427,
+      "height_px": 35,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "אלעלוה",
+      "charlm_beam12_tta3": " עלות"
+    },
+    {
+      "line": 2,
+      "crop": "line_002.png",
+      "crop_sha256": "f60e7c96271eb8a97e0f5ffdfa63027a92acfe23777ccc63cc367aa46be7a0c2",
+      "width_px": 350,
+      "height_px": 53,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "לנדיה יברת",
+      "charlm_beam12_tta3": "לנדיה ובירת"
+    },
+    {
+      "line": 3,
+      "crop": "line_003.png",
+      "crop_sha256": "8ce10a8dce4ab221f6e0e3325e89576e49dda7bc8d2982d9e5240b42008f8e01",
+      "width_px": 425,
+      "height_px": 42,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "שלום רב יך וילדים ולכל המשפאה",
+      "charlm_beam12_tta3": "שלום רב לך וילדים ולכל המשפחה"
+    },
+    {
+      "line": 4,
+      "crop": "line_004.png",
+      "crop_sha256": "2835d59eaf600966aa0e331a5a6808015eb813da23625a7fd9cfa6c072665942",
+      "width_px": 389,
+      "height_px": 28,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "זה כבר ע ומיץ שענבת אותכם",
+      "charlm_beam12_tta3": "נה כבר עמים שעזבת אורכם"
+    },
+    {
+      "line": 5,
+      "crop": "line_005.png",
+      "crop_sha256": "40466380289e655bbc1b976b5a243292c9b78109830828ce6b77d2b9c5fcccfa",
+      "width_px": 330,
+      "height_px": 28,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "אן מנגעגע משוד איכתי",
+      "charlm_beam12_tta3": "אני מתגעגע מאוד אליכת"
+    },
+    {
+      "line": 6,
+      "crop": "line_006.png",
+      "crop_sha256": "f7cef465e0865b7a7acb643ebd21a9112690d86a645d7e21537269d1cb9d62f8",
+      "width_px": 408,
+      "height_px": 30,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "מה אומם כלכם ובעילחד מה אוח שו",
+      "charlm_beam12_tta3": "מה אומהם כלכם ובמילרד מה אות שו"
+    },
+    {
+      "line": 7,
+      "crop": "line_007.png",
+      "crop_sha256": "0178c49105463b744c319853a2314c85b5b7e0fd2c4bbc6574be8b83b60d3235",
+      "width_px": 446,
+      "height_px": 28,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "נאן שאול או שייבהן ומה עם הנזלתאו",
+      "charlm_beam12_tta3": "נא שאול או שייבחן ומה עם הנזלת או"
+    },
+    {
+      "line": 8,
+      "crop": "line_008.png",
+      "crop_sha256": "366626aa8b6c0a5d610ea3458cbc61310322c9fbf1e881b408806b6b808f8e8b",
+      "width_px": 408,
+      "height_px": 32,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "ומה אום צופיה ועריף ואיך קובלו",
+      "charlm_beam12_tta3": "מה שום צופיה וערים ואיך קיבלו"
+    },
+    {
+      "line": 9,
+      "crop": "line_009.png",
+      "crop_sha256": "ddcc8572ff5f6e9b028844dd4ce3bd4ba7d1ebb42d51e4660e7f0d6ff1f27f71",
+      "width_px": 445,
+      "height_px": 32,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "אל נפעלה ואת איך אל מרמישה",
+      "charlm_beam12_tta3": "אל נעלה ואת איך אל מרגישה"
+    },
+    {
+      "line": 10,
+      "crop": "line_010.png",
+      "crop_sha256": "9b532976faba2eadb9c275693d10f8c324eea9a904029bd47be10339ef40c399",
+      "width_px": 427,
+      "height_px": 33,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "אנ מקוה שהפסקת מלבכול והנאלת",
+      "charlm_beam12_tta3": "וני מקוה שהפסקת מלבכול והוחלת"
+    },
+    {
+      "line": 11,
+      "crop": "line_011.png",
+      "crop_sha256": "bb3d0a7cdc642296ea36eb9ff1fd6515c6f96de0d1ec13fb080ef3d054cc92b8",
+      "width_px": 234,
+      "height_px": 30,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "לשפל בעצמך ובילצים",
+      "charlm_beam12_tta3": "לטפל בעצמם ובילדים"
+    },
+    {
+      "line": 12,
+      "crop": "line_012.png",
+      "crop_sha256": "38fc10d73577f3741ba10a0409ec57dde854484873a60f6f825ea96750bac00e",
+      "width_px": 389,
+      "height_px": 30,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "אחד לך עמ' החברי מיבש שערול",
+      "charlm_beam12_tta3": "אחד לך עמ' החברי מיבש שערול"
+    },
+    {
+      "line": 13,
+      "crop": "line_013.png",
+      "crop_sha256": "7729a9913173ad7a35d74fee8d6a2c8c54caefe512532d52507f56d89ecdea5d",
+      "width_px": 427,
+      "height_px": 32,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "ועוד שימלה קטנ ושור וגרבימכויים",
+      "charlm_beam12_tta3": "ועוד שמלה קטנה ופור וגרבימכוסים"
+    },
+    {
+      "line": 14,
+      "crop": "line_014.png",
+      "crop_sha256": "b9f49c0b13aa62ba7ac0bf71a95a48e7ab29cbbf284e5f430d9e9b67cf7b222b",
+      "width_px": 408,
+      "height_px": 32,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "סטרשו ואולי אשלח לך עוד רמה",
+      "charlm_beam12_tta3": "סטרשה ואולי אשלח לך עוד כמה"
+    },
+    {
+      "line": 15,
+      "crop": "line_015.png",
+      "crop_sha256": "798fb8ddf908936712744f4d218cb1edaf81eb31e29fecd25f1a5c242427748f",
+      "width_px": 427,
+      "height_px": 27,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "דברים קמברה ותצטרי ואנו דבר",
+      "charlm_beam12_tta3": "דברים המברה והצטרי ואנו דבר"
+    },
+    {
+      "line": 16,
+      "crop": "line_016.png",
+      "crop_sha256": "7249694c55f9058bb3a9372e4fb7c4156c11242c6f0427a8f4417c5d7d4402dd",
+      "width_px": 408,
+      "height_px": 30,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "מכאן דרשיי זאות מהחברי והם",
+      "charlm_beam12_tta3": "מכאן דרשיי זאות מהחברי והם"
+    },
+    {
+      "line": 17,
+      "crop": "line_017.png",
+      "crop_sha256": "2e547d28829a2c5c69e0caec44308a5c898c402e07b4256728c1f0b5f8c0f6db",
+      "width_px": 369,
+      "height_px": 32,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "שנדלו לשלוח אתו אליךי ת",
+      "charlm_beam12_tta3": "שתדלו לשלוח אותו אליגי"
+    },
+    {
+      "line": 18,
+      "crop": "line_018.png",
+      "crop_sha256": "fab90fcab0925dfcf93c2ffab4183f2a61a1a937353cd93281340f0bee001604",
+      "width_px": 445,
+      "height_px": 29,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "דעי לך נדיה יקרע ואם לא אחד",
+      "charlm_beam12_tta3": "דעי לך נדיה ברלי ואם לא עוד"
+    },
+    {
+      "line": 19,
+      "crop": "line_019.png",
+      "crop_sha256": "61e205c5cac6f9448d7fd8162c9087cfec1d5de68ad6e0b820b020844d53af7a",
+      "width_px": 446,
+      "height_px": 33,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "לך הרבה ' דברים הפעם זה אך ורק",
+      "charlm_beam12_tta3": "לך הרבה דברים הפעם זה אך ורק"
+    },
+    {
+      "line": 20,
+      "crop": "line_020.png",
+      "crop_sha256": "5f8cb947e87b3108ea506cbb134a7aee314715defd9f7461bedd19de98aff957",
+      "width_px": 446,
+      "height_px": 30,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "כל לעדירים הם כל כן גבוהים כאינתל",
+      "charlm_beam12_tta3": "כל למצרים הם כל כך גבוהים כאילתל"
+    },
+    {
+      "line": 21,
+      "crop": "line_021.png",
+      "crop_sha256": "c112e90a68428f153a62581dccb6ec55d61995ff4f30a2fd43f6d361a88d84ce",
+      "width_px": 427,
+      "height_px": 35,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "לא מקמצנות מצידיאת ו",
+      "charlm_beam12_tta3": "לא מקמצנות מציד ל"
+    },
+    {
+      "line": 22,
+      "crop": "line_022.png",
+      "crop_sha256": "db3d76681f1b99090b6b6d40d085021dc37d7b9e3d2f0e825e56597b73f3beae",
+      "width_px": 427,
+      "height_px": 34,
+      "segmentation_needs_review": false,
+      "greedy_no_lm_tta1": "ושלם מפרידש אכן המשפלה ונשיקול",
+      "charlm_beam12_tta3": "ושלם מפרי דה שכן המשפחה ונשיקול"
+    },
+    {
+      "line": 23,
+      "crop": "line_023.png",
+      "crop_sha256": "9edd1c0ccf5e0659b7422e9617a52e261272f6251b0a2a9aca0adb56e23275b4",
+      "width_px": 483,
+      "height_px": 35,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "אמול וובביות לך לסופי לערית ולשייבה",
+      "charlm_beam12_tta3": "וחמות ולביות לך לסופי לערים ולשיבה"
+    },
+    {
+      "line": 24,
+      "crop": "line_024.png",
+      "crop_sha256": "ce5c97abaf54ec82ffd08451a096b45c8de983ecc8c1d29e8fbff646cc0ef2a5",
+      "width_px": 446,
+      "height_px": 34,
+      "segmentation_needs_review": true,
+      "greedy_no_lm_tta1": "ואג שמח לכם וכנרתו",
+      "charlm_beam12_tta3": "וג שמח להם וכנרת ו"
+    }
+  ],
+  "limitations": [
+    "This run tests model output on the fixed 24 existing crops; it does not assess line segmentation accuracy.",
+    "15 line crops are already marked for geometric review in the source manifest.",
+    "The original scan is low resolution; model output may be limited by missing pixel detail.",
+    "The published benchmark result is not a guarantee for this private 1964 letter."
+  ]
+}
