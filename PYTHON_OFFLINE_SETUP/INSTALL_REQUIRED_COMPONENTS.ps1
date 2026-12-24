@@ -16,8 +16,9 @@ function Find-Python([string]$VersionPrefix) {
     if ($launcher) {
         $minor = ($VersionPrefix -split '\.')[0..1] -join '.'
         $exe = & $launcher.Source "-$minor" -c "import sys; print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $exe -and (Test-Path -LiteralPath "$exe".Trim())) {
-            $candidates += "$exe".Trim()
+        if ($LASTEXITCODE -eq 0 -and $exe) {
+            $exePath = "$exe".Trim()
+            if (Test-Path -LiteralPath $exePath) { $candidates += $exePath }
         }
     }
     foreach ($cmdName in @("python.exe","python3.exe")) {
