@@ -1,8 +1,22 @@
 {
-  "python": {
-    "version": "3.13",
-    "installer_pattern": "INSTALLERS\\python-3.13.*-amd64.exe",
-    "requirements_file": "REQUIREMENTS\\requirements-python313.txt",
-    "wheelhouse": "WHEELS_AND_ARCHIVES"
-  }
+  "versions": [
+    {
+      "version": "3.13",
+      "installer_pattern": "INSTALLERS\\python-3.13.*-amd64.exe",
+      "requirements_file": "REQUIREMENTS\\requirements-python313.txt",
+      "wheelhouse": "WHEELS_AND_ARCHIVES\\python313"
+    },
+    {
+      "version": "3.14",
+      "installer_pattern": "INSTALLERS\\python-3.14.*-amd64.exe",
+      "requirements_file": "REQUIREMENTS\\requirements-python314.txt",
+      "wheelhouse": "WHEELS_AND_ARCHIVES\\python314"
+    },
+    {
+      "version": "3.15",
+      "installer_pattern": "INSTALLERS\\python-3.15.*-amd64.exe",
+      "requirements_file": "REQUIREMENTS\\requirements-python315.txt",
+      "wheelhouse": "WHEELS_AND_ARCHIVES\\python315"
+    }
+  ]
 }
