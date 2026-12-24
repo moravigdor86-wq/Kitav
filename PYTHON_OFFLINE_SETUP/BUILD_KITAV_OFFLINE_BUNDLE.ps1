@@ -1,7 +1,4 @@
 # KITAV Offline Bundle Builder
-# Run once on the source PC that contains PYTHON_PACKAGES_COLLECTED_*.
-# Downloads signed official CPython installers, repairs sdist packages into wheels,
-# validates offline dependency resolution, and creates one ZIP bundle.
 param([string]$CollectionRoot = "")
 $ErrorActionPreference = "Stop"
 $Desktop = [Environment]::GetFolderPath("Desktop")
@@ -10,7 +7,7 @@ if ([string]::IsNullOrWhiteSpace($CollectionRoot)) {
     if (Test-Path $preferred) { $CollectionRoot = $preferred }
     else {
         $candidate = Get-ChildItem $Desktop -Directory -Filter "PYTHON_PACKAGES_COLLECTED_*" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if (-not $candidate) { throw "Could not find PYTHON_PACKAGES_COLLECTED_* on Desktop. Run with -CollectionRoot 'full path'." }
+        if (-not $candidate) { throw "Could not find PYTHON_PACKAGES_COLLECTED_* on Desktop. Supply -CollectionRoot with its full path." }
         $CollectionRoot = $candidate.FullName
     }
 }
@@ -21,13 +18,13 @@ $Stage = Join-Path $Work "KITAV_PYTHON_OFFLINE_BUNDLE"
 $Log = Join-Path $Work "BUILD_LOG.txt"
 New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 Start-Transcript -Path $Log -Force | Out-Null
-$ErrorActionPreference = "Stop"
 
 function Get-SourcePython([string]$Version) {
     $py = Get-Command py.exe -ErrorAction SilentlyContinue
     if ($py) {
         $p = & $py.Source "-$Version" -c "import sys;print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $p -and (Test-Path -LiteralPath "$p".Trim())) { return "$p".Trim() }
+        $pp = "$p".Trim()
+        if ($LASTEXITCODE -eq 0 -and $pp -and (Test-Path -LiteralPath $pp)) { return $pp }
     }
     foreach ($cmdName in @("python.exe","python3.exe")) {
         $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
@@ -65,6 +62,9 @@ try {
     foreach ($folder in @("INSTALLERS","REQUIREMENTS","WHEELS_AND_ARCHIVES\python313","WHEELS_AND_ARCHIVES\python314","WHEELS_AND_ARCHIVES\python315")) {
         New-Item -ItemType Directory -Path (Join-Path $Stage $folder) -Force | Out-Null
     }
+    $installerScript = Join-Path $PSScriptRoot "INSTALL_KITAV_OFFLINE.ps1"
+    if (-not (Test-Path $installerScript)) { throw "INSTALL_KITAV_OFFLINE.ps1 must be beside this builder script." }
+    Copy-Item $installerScript (Join-Path $Stage "INSTALL_KITAV_OFFLINE.ps1") -Force
 
     $installers = @(
         @{Version="3.13.17"; Url="https://www.python.org/ftp/python/3.13.17/python-3.13.17-amd64.exe"},
@@ -89,8 +89,7 @@ try {
         }
     }
 
-    # Convert source archives into wheels on the source PC. This prevents target PCs
-    # from needing compilers or build dependencies during offline installation.
+    # Build source archives into wheels on this connected PC, not on the offline target.
     foreach ($item in $map) {
         $wheelDir = Join-Path $Stage ("WHEELS_AND_ARCHIVES\" + $item.Wheel)
         $archives = @(Get-ChildItem $wheelDir -File | Where-Object { $_.Name -match '\.(tar\.gz|tar\.bz2|zip)$' })
@@ -105,7 +104,7 @@ try {
         }
     }
 
-    # Validate offline resolution against each source interpreter before packaging.
+    # Prove that every pinned requirement resolves from the local wheelhouse only.
     foreach ($item in $map) {
         $req = Join-Path $Stage ("REQUIREMENTS\" + $item.Req)
         $active = @(Get-Content $req | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith("#") })
@@ -120,9 +119,7 @@ try {
     }
 
     $manifest = @{
-        product="KITAV Python Offline Setup"
-        architecture="Windows x64"
-        created=(Get-Date).ToString("o")
+        product="KITAV Python Offline Setup"; architecture="Windows x64"; created=(Get-Date).ToString("o")
         versions=@(
             @{version="3.13";installer="INSTALLERS\python-3.13.17-amd64.exe";requirements="REQUIREMENTS\requirements-python3.13.txt";wheelhouse="WHEELS_AND_ARCHIVES\python313"},
             @{version="3.14";installer="INSTALLERS\python-3.14.11-amd64.exe";requirements="REQUIREMENTS\requirements-python3.14.txt";wheelhouse="WHEELS_AND_ARCHIVES\python314"},
@@ -147,24 +144,14 @@ exit /b %RC%
     $readme = @'
 KITAV PYTHON OFFLINE SETUP
 =========================
-For Windows 10/11 x64.
+For Windows 10/11 x64. Extract this ZIP and double-click START_HERE.cmd.
 
-On the target computer:
-1. Extract this ZIP to a normal folder.
-2. Double-click START_HERE.cmd.
-3. Wait for the final report in INSTALL_LOG_*.
+The installer detects Python 3.13, 3.14 and 3.15 separately; installs only missing versions;
+never uninstalls or upgrades existing Python; creates isolated virtual environments; leaves
+global packages untouched; installs from the included wheelhouses without internet; validates
+dependencies before installation; and can be rerun to resume.
 
-The installer:
-- Detects Python 3.13, 3.14 and 3.15 separately.
-- Installs only a missing version, using a locally included signed Python installer.
-- Never uninstalls or upgrades an existing Python installation.
-- Creates isolated virtual environments under ENVIRONMENTS.
-- Does not change global packages in existing Python installations.
-- Installs packages only from the included local wheelhouses; no internet is used.
-- Checks dependencies before installing them.
-- Can be rerun; existing virtual environments are reused.
-
-Applications should use the matching interpreter under:
+Use these interpreters for applications:
 ENVIRONMENTS\Python313\Scripts\python.exe
 ENVIRONMENTS\Python314\Scripts\python.exe
 ENVIRONMENTS\Python315\Scripts\python.exe
@@ -174,23 +161,19 @@ If a version reports FAILED, send the complete INSTALL_LOG_* folder.
     Set-Content (Join-Path $Stage "README_HE.txt") $readme -Encoding UTF8
 
     $hashes = Get-ChildItem $Stage -File -Recurse | Get-FileHash -Algorithm SHA256
-    $hashes | ForEach-Object { "{0}  {1}" -f $_.Hash,($_.Path.Substring($Stage.Length+1)) } |
-        Set-Content (Join-Path $Stage "SHA256SUMS.txt") -Encoding UTF8
+    $hashes | ForEach-Object { "{0}  {1}" -f $_.Hash,($_.Path.Substring($Stage.Length+1)) } | Set-Content (Join-Path $Stage "SHA256SUMS.txt") -Encoding UTF8
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = Join-Path $Desktop ("KITAV_PYTHON_OFFLINE_BUNDLE_" + $Stamp + ".zip")
     if (Test-Path $zip) { Remove-Item $zip -Force }
-    Write-Host "Creating final ZIP. This may take a while for large wheelhouses..."
+    Write-Host "Creating final ZIP..."
     [System.IO.Compression.ZipFile]::CreateFromDirectory($Stage,$zip,[System.IO.Compression.CompressionLevel]::Optimal,$false)
     $zipInfo = Get-Item $zip
     Write-Host ""
     Write-Host "BUNDLE CREATED: $($zipInfo.FullName)" -ForegroundColor Green
     Write-Host ("ZIP SIZE: {0:N1} MB" -f ($zipInfo.Length/1MB))
-    Write-Host "Next: transfer this single ZIP to the target PC and run START_HERE.cmd."
 } catch {
     Write-Host "BUILD FAILED: $($_.Exception.Message)" -ForegroundColor Red
     Write-Host "Log: $Log"
     exit 1
-} finally {
-    Stop-Transcript | Out-Null
-}
+} finally { Stop-Transcript | Out-Null }
