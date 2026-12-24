@@ -1,0 +1,3 @@
+﻿ -V:3.15 *        C:\Python315\python.exe
+ -V:3.14          C:\Users\╫₧╫ץ╫¿ ╫⌐╫£╫₧╫פ ╫נ╫ס╫ש╫ע╫ף╫ץ╫¿\AppData\Local\Python\pythoncore-3.14-64\python.exe
+ -V:3.13          C:\Users\╫₧╫ץ╫¿ ╫⌐╫£╫₧╫פ ╫נ╫ס╫ש╫ע╫ף╫ץ╫¿\AppData\Local\Programs\Python\Python313\python.exe

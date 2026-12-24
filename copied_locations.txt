@@ -1,0 +1,1 @@
+Copied pip cache: C:\Users\מור שלמה אביגדור\AppData\Local\pip\Cache
