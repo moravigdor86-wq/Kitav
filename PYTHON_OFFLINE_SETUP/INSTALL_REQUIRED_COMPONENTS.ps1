@@ -100,8 +100,12 @@ try {
         Write-Host "No requirements_file configured. Python check/install completed; no packages requested."
     } else {
         $requirementsPath = Join-Path $root $requirements
-        $wheelhouse = Join-Path $root ([string]$manifest.python.wheelhouse)
         if (-not (Test-Path -LiteralPath $requirementsPath)) { throw "Requirements file not found: $requirementsPath" }
+        $activeRequirements = @(Get-Content -LiteralPath $requirementsPath | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith("#") })
+        if ($activeRequirements.Count -eq 0) {
+            Write-Host "Requirements file is empty or contains comments only. No packages requested."
+        } else {
+        $wheelhouse = Join-Path $root ([string]$manifest.python.wheelhouse)
         if (-not (Test-Path -LiteralPath $wheelhouse -PathType Container)) { throw "Wheelhouse folder not found: $wheelhouse" }
 
         Write-Step "Offline compatibility preflight"
@@ -120,6 +124,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "pip install failed. See transcript." }
         & $pythonExe -m pip check
         if ($LASTEXITCODE -ne 0) { Write-Warning "pip check reports dependency conflicts; inspect output." }
+        }
     }
 
     Write-Step "Result"
