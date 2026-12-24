@@ -25,6 +25,21 @@ function Find-Python([string]$VersionPrefix) {
         $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
         if ($cmd -and $cmd.Source) { $candidates += $cmd.Source }
     }
+    # Also inspect standard PythonCore registry entries to avoid reinstalling an
+    # interpreter that exists but is not registered with the launcher or PATH.
+    $registryRoots = @("HKCU:\Software\Python\PythonCore","HKLM:\Software\Python\PythonCore","HKLM:\Software\WOW6432Node\Python\PythonCore")
+    foreach ($regRoot in $registryRoots) {
+        if (Test-Path $regRoot) {
+            Get-ChildItem $regRoot -ErrorAction SilentlyContinue | ForEach-Object {
+                $installKey = Join-Path $_.PSPath "InstallPath"
+                if (Test-Path $installKey) {
+                    $props = Get-ItemProperty $installKey -ErrorAction SilentlyContinue
+                    if ($props.ExecutablePath) { $candidates += $props.ExecutablePath }
+                    elseif ($props.'(default)') { $candidates += (Join-Path $props.'(default)' "python.exe") }
+                }
+            }
+        }
+    }
     foreach ($candidate in ($candidates | Select-Object -Unique)) {
         try {
             $v = & $candidate -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
