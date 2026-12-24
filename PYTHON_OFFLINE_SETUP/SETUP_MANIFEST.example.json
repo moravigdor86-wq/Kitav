@@ -1,0 +1,8 @@
+{
+  "python": {
+    "version": "3.13",
+    "installer_pattern": "INSTALLERS\\python-3.13.*-amd64.exe",
+    "requirements_file": "REQUIREMENTS\\requirements-python313.txt",
+    "wheelhouse": "WHEELS_AND_ARCHIVES"
+  }
+}
