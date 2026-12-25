@@ -1,0 +1,172 @@
+name: Kitav CI
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Synthetic regression tests (Python ${{ matrix.python-version }} / ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Assemble source bundle (Ubuntu)
+        if: runner.os == 'Linux' && hashFiles('lab.py') == ''
+        shell: bash
+        run: |
+          cat kitav-source-ci.xz.b64.part-* | base64 -d > kitav-source-ci.tar.xz
+          tar -xJf kitav-source-ci.tar.xz
+      - name: Assemble source bundle (Windows)
+        if: runner.os == 'Windows' && hashFiles('lab.py') == ''
+        shell: pwsh
+        run: |
+          $parts = Get-ChildItem kitav-source-ci.xz.b64.part-* | Sort-Object Name
+          $encoded = ($parts | ForEach-Object { (Get-Content -Raw $_.FullName).Trim() }) -join ''
+          [IO.File]::WriteAllBytes('kitav-source-ci.tar.xz', [Convert]::FromBase64String($encoded))
+          python -c "import tarfile; tarfile.open('kitav-source-ci.tar.xz', 'r:xz').extractall(path='.', filter='data')"
+      - name: Prepare cross-platform test paths
+        run: python ci_overrides/prepare_ci.py
+      - name: Validate PowerShell syntax (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path . -Filter *.ps1 -Recurse
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List * | Out-String | Write-Host
+              throw "PowerShell syntax validation failed: $($file.FullName)"
+            }
+            Write-Host "PowerShell syntax OK: $($file.FullName)"
+          }
+      - name: Install synthetic test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ci.txt
+      - name: Run tests
+        run: python -m pytest -q
+      - name: Compile Python
+        run: python -m compileall -q .
+      - name: Validate shell scripts
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+
+      - name: Upload tested source package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitav-tested-source-py${{ matrix.python-version }}-${{ matrix.os }}-${{ github.sha }}
+          path: |
+            VERSION.txt
+            lab.py
+            engines/
+            kitav_engine/
+            scripts/
+            docs/
+            test_*.py
+            requirements*.txt
+            *.bat
+            README_LAB.md
+            README_מעבדה.txt
+            CHANGELOG_מעבדה.txt
+            model_integrity.py
+            check_models.bat
+          retention-days: 14
+
+
+  heocr-runtime:
+    name: HeOCR 0.4.23 runtime (Python 3.13 / ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the exact HeOCR runtime used by Kitav
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --prefer-binary "heocr==0.4.23" "opencv-python-headless>=4.10,<5"
+      - name: Verify the extraction API and bundled handwriting model
+        run: python engines/verify_heocr_runtime.py
+
+  kraken-public-runtime:
+    name: Kraken 7.3 + BLLA v2 + PP-OCRv6 medium (Ubuntu / Python 3.13)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install font for the generated Hebrew smoke line
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+      - name: Install Kraken 7.3 and download the pinned model
+        run: bash scripts/install_kraken_7_3_wsl.sh "$GITHUB_WORKSPACE"
+      - name: Verify report metadata
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          status = json.loads(pathlib.Path("kraken_7_3_status.json").read_text(encoding="utf-8"))
+          report = json.loads(pathlib.Path(status["smoke_report"]).read_text(encoding="utf-8"))
+          assert status["status"] == "ready"
+          assert status["runtime"] == "Kraken 7.3"
+          assert report["blla"]["detected_lines"] > 0
+          assert report["recognizer"]["md5"] == "e3411a453ce3b9e9efae3f8631d85762"
+          assert report["accuracy_claim"] is False
+          print("Kraken 7.3 runtime smoke verified.")
+          PY
+          python - <<PY
+          import hashlib, json, pathlib
+          crop = pathlib.Path("results/kraken_7_3_smoke/synthetic_hebrew_line.png")
+          manifest = pathlib.Path("results/kraken_7_3_smoke/worker_manifest.json")
+          manifest.write_text(json.dumps({
+              "schema": "kitav_kraken_73_line_manifest.v1",
+              "source_sha256": hashlib.sha256(crop.read_bytes()).hexdigest(),
+              "segmentation_engine": "synthetic_ci_probe",
+              "lines": [{"index": 1, "crop": crop.as_posix(), "bbox": [0, 0, 1800, 180]}],
+          }, ensure_ascii=False, indent=2), encoding="utf-8")
+          PY
+          PATH="$HOME/.venvs/kitav-kraken-7_3/bin:$PATH" "$HOME/.venvs/kitav-kraken-7_3/bin/python" engines/kraken_73_worker.py --manifest results/kraken_7_3_smoke/worker_manifest.json --output results/kraken_7_3_smoke/worker --root "$GITHUB_WORKSPACE"
+          python - <<PY
+          import json, pathlib
+          result = json.loads(pathlib.Path("results/kraken_7_3_smoke/worker/worker_result.json").read_text(encoding="utf-8"))
+          assert result["status"] in {"success", "partial"}
+          assert result["line_count_supplied"] == 1
+          assert result["line_evaluation_complete"] is True
+          assert result["model_md5"] == "e3411a453ce3b9e9efae3f8631d85762"
+          print("Kraken 7.3 KITAV line-crop worker verified.")
+          PY
+      - name: Upload synthetic smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kitav-kraken-7_3-smoke-${{ github.sha }}
+          path: |
+            kraken_7_3_status.json
+            results/kraken_7_3_smoke/
+          if-no-files-found: ignore
+          retention-days: 14
