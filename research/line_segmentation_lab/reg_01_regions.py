@@ -102,12 +102,9 @@ def detect_page_regions(
 
     # A column occupied in at most one vertical bin may be an isolated mark,
     # not a sustained text column. Such sparse marks do not cancel a gutter.
-    # Permit a limited amount of sparse marginalia in a possible gutter.
-    # This broadens candidate discovery only; the strict evidence checks below
-    # still decide whether an automatic split is safe. Ambiguous pages become
-    # needs_review instead of being confidently labelled single_column.
-    maximum_sparse_bins = min(4, max(1, int(round(vertical_bins / 6))))
-    low_occupancy_limit = (maximum_sparse_bins / vertical_bins) + 1e-9
+    # Keep automatic candidate discovery strict. A separate relaxed pass below
+    # is used only to raise needs_review; it can never trigger an automatic split.
+    low_occupancy_limit = (1.0 / vertical_bins) + 1e-9
     low_columns = active_by_bin.mean(axis=0) <= low_occupancy_limit
     minimum_gutter_width = max(
         10,
@@ -194,6 +191,95 @@ def detect_page_regions(
             "review_required": bool(review_reasons),
             "review_reasons": review_reasons,
         })
+
+    # Conservative fallback for a broad corridor containing scattered
+    # marginalia. The relaxed pass may only mark the page for review; it never
+    # creates a strong candidate and cannot split the page automatically.
+    if not candidates:
+        relaxed_bins = min(4, max(1, int(round(vertical_bins / 6))))
+        relaxed_low_columns = (
+            active_by_bin.mean(axis=0) <= (relaxed_bins / vertical_bins + 1e-9)
+        )
+        relaxed_runs = _candidate_runs(
+            relaxed_low_columns, width, minimum_candidate_width
+        )
+        minimum_review_gutter_width = max(
+            2 * minimum_gutter_width, int(round(width * 0.06))
+        )
+        for start, end in relaxed_runs:
+            gutter_width = end - start
+            if gutter_width < minimum_review_gutter_width:
+                continue
+
+            gutter_ink = ink[:, start:end]
+            blank_bins = []
+            for y0, y1 in zip(y_edges[:-1], y_edges[1:]):
+                pixels_in_bin = int(gutter_ink[y0:y1].sum())
+                allowed_sparse_ink = max(2, int(gutter_width * (y1 - y0) * 0.0005))
+                blank_bins.append(pixels_in_bin <= allowed_sparse_ink)
+            blank_ratio = float(np.mean(blank_bins))
+            gutter_ink_pixels = int(gutter_ink.sum())
+            gutter_ink_ratio = float(gutter_ink_pixels / max(1, gutter_ink.size))
+
+            left_side = ink[:, :start]
+            right_side = ink[:, end:]
+            side_coverage = []
+            active_rows = []
+            for side in (left_side, right_side):
+                per_bin_counts = np.asarray([
+                    int(side[y0:y1].sum())
+                    for y0, y1 in zip(y_edges[:-1], y_edges[1:])
+                ])
+                minimum_region_ink = max(
+                    10, int(side.shape[1] * (height / vertical_bins) * 0.001)
+                )
+                side_coverage.append(float(np.mean(per_bin_counts >= minimum_region_ink)))
+                active_rows.append(side.sum(axis=1) >= 3)
+
+            minimum_side_width = min(start, width - end)
+            valid_two_sided_evidence = (
+                minimum_side_width >= int(round(width * 0.20))
+                and min(side_coverage) >= 0.65
+                and min(float(left_side.mean()), float(right_side.mean())) >= 0.001
+            )
+            simultaneous_rows = int(
+                np.logical_and(active_rows[0], active_rows[1]).sum()
+            )
+            overlap_denominator = max(
+                1, min(int(active_rows[0].sum()), int(active_rows[1].sum()))
+            )
+            row_coactivity = float(simultaneous_rows / overlap_denominator)
+
+            # Only a wide, two-sided corridor with visible ink interruptions
+            # and aligned rows is sufficient to warn. Clean gaps are left to
+            # the strict pass; ordinary word spacing is not promoted.
+            if (
+                valid_two_sided_evidence
+                and 0.35 <= blank_ratio < 0.90
+                and gutter_ink_ratio > 0.02
+                and row_coactivity >= 0.45
+            ):
+                reasons = [
+                    "gutter_not_continuously_clear",
+                    "horizontal_band_alignment_ambiguous",
+                    "substantial_ink_in_gutter",
+                    "relaxed_corridor_requires_review",
+                ]
+                candidates.append({
+                    "bbox": [int(start), 0, int(end), int(height)],
+                    "width_px": int(gutter_width),
+                    "blank_vertical_bins_ratio": round(blank_ratio, 4),
+                    "side_vertical_coverage": [
+                        round(value, 4) for value in side_coverage
+                    ],
+                    "row_coactivity_ratio": round(row_coactivity, 4),
+                    "ink_pixels_in_gutter": gutter_ink_pixels,
+                    "ink_ratio_in_gutter": round(gutter_ink_ratio, 6),
+                    "score": 0.0,
+                    "strong_candidate": False,
+                    "review_required": True,
+                    "review_reasons": reasons,
+                })
 
     strong_candidates = sorted(
         (item for item in candidates if item["strong_candidate"]),
