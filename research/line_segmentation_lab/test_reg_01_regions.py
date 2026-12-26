@@ -2,6 +2,8 @@
 """Isolated synthetic tests for REG-01; no OCR or product integration."""
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 
 from research.line_segmentation_lab.reg_01_regions import detect_page_regions
@@ -191,4 +193,21 @@ def test_multiple_column_gutters_are_not_resolved_by_arbitrary_two_column_split(
     assert result["reason"] == "multiple_column_gutters_not_yet_supported"
     assert len(result["regions"]) == 1
     assert len([candidate for candidate in result["candidates"] if candidate["strong_candidate"]]) > 1
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_read_only_source_mask_is_never_mutated_and_hash_is_preserved():
+    mask = _two_columns()
+    mask.setflags(write=False)
+    original_bytes = mask.tobytes(order="C")
+    original_hash = hashlib.sha256(original_bytes).hexdigest()
+
+    result = detect_page_regions(mask, glyph_height_px=22)
+
+    assert mask.flags.writeable is False
+    assert mask.tobytes(order="C") == original_bytes
+    assert hashlib.sha256(mask.tobytes(order="C")).hexdigest() == original_hash
+    assert result["source_sha256"] == original_hash
+    assert result["source_sha256_after"] == original_hash
+    assert result["source_preserved"] is True
     _assert_full_ink_accounting(mask, result)
