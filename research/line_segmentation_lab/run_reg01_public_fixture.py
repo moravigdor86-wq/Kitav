@@ -1,0 +1,129 @@
+# -*- coding: utf-8 -*-
+"""Run the research-only REG-01 detector on the public Cervera Bible fixture.
+
+This is a diagnostic, not a ground-truth benchmark. It keeps the source JPEG
+unchanged, derives a separate Otsu ink mask, and writes JSON + visual overlay.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw
+
+from research.line_segmentation_lab.reg_01_regions import detect_page_regions
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SOURCE = ROOT / "research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg"
+OUTPUT = ROOT / "results/reg01_public/Cervera_Bible_14"
+OUTPUT.mkdir(parents=True, exist_ok=True)
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def main() -> None:
+    source_bytes = SOURCE.read_bytes()
+    source_hash = sha256(source_bytes)
+
+    with Image.open(SOURCE) as image:
+        rgb = image.convert("RGB")
+        if rgb.size != (1871, 2500):
+            raise SystemExit(f"Unexpected source dimensions: {rgb.size}")
+        rgb_array = np.asarray(rgb)
+        gray = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2GRAY)
+
+    # A single, declared binarization: global Otsu, dark ink as foreground.
+    threshold_value, ink_mask = cv2.threshold(
+        gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU
+    )
+    analysis_mask = np.ascontiguousarray((ink_mask > 0).astype(np.uint8))
+    analysis_mask.setflags(write=False)
+
+    result = detect_page_regions(
+        analysis_mask,
+        glyph_height_px=32,
+        vertical_bins=24,
+    )
+
+    report = {
+        "schema": "kitav_reg01_public_fixture_diagnostic.v1",
+        "fixture": "Cervera_Bible_14.jpg",
+        "source_path": "research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg",
+        "source_bytes": len(source_bytes),
+        "source_sha256": source_hash,
+        "source_dimensions": [1871, 2500],
+        "source_unchanged": sha256(SOURCE.read_bytes()) == source_hash,
+        "binarization": {
+            "method": "OpenCV global Otsu",
+            "threshold": float(threshold_value),
+            "foreground": "dark pixels",
+            "derived_mask_only": True,
+        },
+        "detector_parameters": {
+            "glyph_height_px": 32,
+            "vertical_bins": 24,
+            "module": "research/line_segmentation_lab/reg_01_regions.py",
+            "ruleset": "REG-01-draft-0.1",
+        },
+        "catalog_reference": {
+            "expected_body_columns": 2,
+            "basis": "Wikimedia Commons file description: two columns, 31 lines each",
+            "is_human_ground_truth": False,
+        },
+        "evaluation_status": "PUBLIC_FIXTURE_DIAGNOSTIC_NOT_GROUND_TRUTH",
+        "detector_result": result,
+    }
+
+    json_path = OUTPUT / "reg01_result.json"
+    json_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    overlay = rgb.copy()
+    draw = ImageDraw.Draw(overlay, "RGBA")
+
+    selected = result.get("selected_gutter")
+    if selected:
+        x0, _, x1, _ = selected["bbox"]
+        draw.rectangle((x0, 0, x1, 2499), fill=(255, 180, 0, 70), outline=(255, 140, 0, 255), width=5)
+
+    for index, region in enumerate(result.get("regions", []), start=1):
+        x0, y0, x1, y1 = region["bbox"]
+        draw.rectangle((x0, y0, x1 - 1, y1 - 1), outline=(0, 190, 255, 255), width=8)
+        draw.text((x0 + 12, y0 + 12), f"REG-01 region {index}", fill=(0, 80, 180, 255), stroke_width=2, stroke_fill=(255, 255, 255, 220))
+
+    for candidate in result.get("candidates", []):
+        x0, _, x1, _ = candidate["bbox"]
+        draw.line((x0, 0, x0, 2499), fill=(255, 0, 180, 220), width=3)
+        draw.line((x1, 0, x1, 2499), fill=(255, 0, 180, 220), width=3)
+
+    overlay_path = OUTPUT / "reg01_overlay.png"
+    overlay.save(overlay_path, format="PNG", optimize=True)
+
+    summary = {
+        "status": result["status"],
+        "reason": result.get("reason"),
+        "review_reasons": result.get("review_reasons"),
+        "candidate_count": len(result.get("candidates", [])),
+        "region_count": len(result.get("regions", [])),
+        "source_sha256": source_hash,
+        "source_preserved": result.get("source_preserved"),
+        "source_ink_pixels": result.get("source_ink_pixels"),
+        "assigned_ink_pixels": result.get("assigned_ink_pixels"),
+        "otsu_threshold": float(threshold_value),
+        "report": str(json_path.relative_to(ROOT)),
+        "overlay": str(overlay_path.relative_to(ROOT)),
+        "accuracy_claim": False,
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
