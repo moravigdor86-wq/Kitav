@@ -30,6 +30,8 @@ def sha256(data: bytes) -> str:
 def main() -> None:
     source_bytes = SOURCE.read_bytes()
     source_hash = sha256(source_bytes)
+    # Copy exact original bytes into the CI artifact only (never rewrite the source).
+    (OUTPUT / "source_original.jpg").write_bytes(source_bytes)
 
     with Image.open(SOURCE) as image:
         rgb = image.convert("RGB")
@@ -50,6 +52,40 @@ def main() -> None:
         glyph_height_px=32,
         vertical_bins=24,
     )
+
+    # Diagnostic only: count how many vertical bins contain ink at each x.
+    # This does not change REG-01's decision; it explains why a gutter was missed.
+    vertical_bins = 24
+    y_edges = np.linspace(0, analysis_mask.shape[0], vertical_bins + 1).astype(int)
+    active_by_bin = np.zeros((vertical_bins, analysis_mask.shape[1]), dtype=bool)
+    for index, (y0, y1) in enumerate(zip(y_edges[:-1], y_edges[1:])):
+        column_counts = analysis_mask[y0:y1].sum(axis=0)
+        active_by_bin[index] = column_counts >= max(3, int((y1 - y0) * 0.01))
+
+    occupancy = active_by_bin.mean(axis=0)
+    minimum_gutter_width = max(
+        10, int(round(analysis_mask.shape[1] * 0.012)), int(round(32 * 1.5))
+    )
+    occupancy_profiles = {}
+    for allowed_active_bins in (1, 2, 3, 4, 6):
+        low_columns = occupancy <= (allowed_active_bins / vertical_bins + 1e-9)
+        runs = []
+        x = 0
+        while x < analysis_mask.shape[1]:
+            if not low_columns[x]:
+                x += 1
+                continue
+            start = x
+            while x < analysis_mask.shape[1] and low_columns[x]:
+                x += 1
+            end = x
+            if (
+                end - start >= int(round(minimum_gutter_width * 0.95))
+                and start >= int(round(analysis_mask.shape[1] * 0.18))
+                and end <= int(round(analysis_mask.shape[1] * 0.82))
+            ):
+                runs.append({"x0": start, "x1": end, "width_px": end - start})
+        occupancy_profiles[str(allowed_active_bins)] = runs
 
     report = {
         "schema": "kitav_reg01_public_fixture_diagnostic.v1",
@@ -77,6 +113,10 @@ def main() -> None:
             "is_human_ground_truth": False,
         },
         "evaluation_status": "PUBLIC_FIXTURE_DIAGNOSTIC_NOT_GROUND_TRUTH",
+        "diagnostic_only_column_occupancy_profiles": {
+            "meaning": "Internal vertical corridors when allowing up to N occupied vertical bins, for diagnosis only; REG-01 decision remains unchanged.",
+            "profiles_by_maximum_active_bins": occupancy_profiles,
+        },
         "detector_result": result,
     }
 
