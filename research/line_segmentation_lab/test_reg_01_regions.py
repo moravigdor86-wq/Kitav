@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+"""Isolated synthetic tests for REG-01; no OCR or product integration."""
+from __future__ import annotations
+
+import numpy as np
+
+from research.line_segmentation_lab.reg_01_regions import detect_page_regions
+
+
+def _rect(mask: np.ndarray, x0: int, y0: int, x1: int, y1: int) -> None:
+    height, width = mask.shape
+    mask[max(0, y0):min(height, y1), max(0, x0):min(width, x1)] = 1
+
+
+def _glyph_line(mask: np.ndarray, positions: list[int], y: int, glyph_height: int = 22) -> None:
+    for index, x in enumerate(positions):
+        _rect(mask, x, y, x + 4, y + glyph_height)
+        if index % 2 == 0:
+            _rect(mask, x + 4, y + 3, x + 11, y + 7)
+        else:
+            _rect(mask, x + 4, y + glyph_height - 7, x + 10, y + glyph_height - 3)
+
+
+def _single_column(seed: int = 22) -> np.ndarray:
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    rng = np.random.default_rng(seed)
+    for y in range(70, 830, 60):
+        positions: list[int] = []
+        x = 65
+        for _word in range(4):
+            for _glyph in range(4):
+                positions.append(int(x + rng.integers(-1, 2)))
+                x += int(rng.integers(23, 37))
+            x += int(rng.integers(48, 90))
+        _glyph_line(mask, positions, y)
+    return mask
+
+
+def _two_columns(seed: int = 33) -> np.ndarray:
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    rng = np.random.default_rng(seed)
+    for y in range(70, 830, 60):
+        positions: list[int] = []
+        x = 55
+        for _word in range(3):
+            for _glyph in range(4):
+                positions.append(x)
+                x += int(rng.integers(24, 35))
+            x += int(rng.integers(30, 58))
+        _glyph_line(mask, positions, y)
+    for y in range(90, 850, 60):
+        positions = []
+        x = 690
+        for _word in range(3):
+            for _glyph in range(4):
+                positions.append(x)
+                x += int(rng.integers(24, 35))
+            x += int(rng.integers(30, 58))
+        _glyph_line(mask, positions, y)
+    return mask
+
+
+def _narrow_two_columns(gap: int = 32) -> np.ndarray:
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    left_positions = [65 + 26 * index for index in range(19)]
+    right_start = 65 + 26 * 18 + 11 + gap
+    right_positions = [right_start + 26 * index for index in range(19)]
+    for y in range(70, 830, 60):
+        _glyph_line(mask, left_positions, y)
+        _glyph_line(mask, right_positions, y + 20)
+    return mask
+
+
+def _aligned_wide_word_gap(seed: int = 2) -> np.ndarray:
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    rng = np.random.default_rng(seed)
+    for y in range(70, 830, 60):
+        positions: list[int] = []
+        x = 50
+        for _glyph in range(30):
+            if x > 500:
+                x = 710
+            positions.append(x)
+            x += int(rng.integers(25, 34))
+        _glyph_line(mask, positions, y)
+    return mask
+
+
+def _assert_full_ink_accounting(mask: np.ndarray, result: dict) -> None:
+    assert result["source_preserved"] is True
+    assert result["source_sha256"] == result["source_sha256_after"]
+    assert result["source_ink_pixels"] == int((mask > 0).sum())
+    assert result["assigned_ink_pixels"] == result["source_ink_pixels"]
+    assert sum(region["ink_pixels"] for region in result["regions"]) == result["source_ink_pixels"]
+
+
+def test_single_column_with_variable_word_gaps_is_not_split():
+    mask = _single_column()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "single_column"
+    assert result["review_required"] is False
+    assert len(result["regions"]) == 1
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_two_clear_columns_are_detected_as_two_non_overlapping_regions():
+    mask = _two_columns()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "split_detected"
+    assert len(result["regions"]) == 2
+    first, second = result["regions"]
+    assert first["bbox"][0:3:2] == [0, second["bbox"][0]]
+    assert second["bbox"][2] == mask.shape[1]
+    assert first["bbox"][2] == second["bbox"][0]
+    assert result["selected_gutter"]["width_px"] >= 33
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_normal_word_gaps_and_a_short_scratch_do_not_create_columns():
+    mask = _single_column()
+    _rect(mask, 596, 395, 599, 430)
+    before = mask.copy()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "single_column"
+    assert len(result["regions"]) == 1
+    assert np.array_equal(mask, before)
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_narrow_possible_gutter_is_sent_to_review_without_a_forced_split():
+    mask = _narrow_two_columns(gap=32)
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "needs_review"
+    assert result["review_required"] is True
+    assert result["regions"][0]["column_id"] == "full_page"
+    assert "gutter_too_narrow" in result["review_reasons"]
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_isolated_dot_in_a_true_gutter_does_not_cancel_split_or_disappear():
+    mask = _two_columns()
+    _rect(mask, 590, 420, 593, 423)
+    before = mask.copy()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "split_detected"
+    assert result["review_required"] is True
+    assert "ink_in_gutter_preserved" in result["review_reasons"]
+    assert result["selected_gutter"]["ink_pixels_in_gutter"] >= 9
+    assert np.array_equal(mask, before)
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_aligned_wide_word_gap_is_ambiguous_not_automatically_called_columns():
+    mask = _aligned_wide_word_gap()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "needs_review"
+    assert result["review_required"] is True
+    assert len(result["regions"]) == 1
+    assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_detector_rejects_non_2d_and_invalid_parameters():
+    with np.testing.assert_raises(ValueError):
+        detect_page_regions(np.zeros((50, 50, 3), dtype=np.uint8), glyph_height_px=22)
+    with np.testing.assert_raises(ValueError):
+        detect_page_regions(np.zeros((100, 100), dtype=np.uint8), glyph_height_px=0)
+
