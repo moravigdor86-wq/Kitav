@@ -1,0 +1,40 @@
+--- a/merged_component_tracks.py
++++ b/merged_component_tracks.py
+@@ -6,6 +6,7 @@
+ import numpy as np
+ from scipy.ndimage import gaussian_filter1d, median_filter
+ from scipy.signal import find_peaks, savgol_filter
++from inter_row_connectors import detect_inter_row_connectors
+ 
+ 
+ def _band_peaks(binary_slice:np.ndarray,glyph_h:float):
+@@ -121,12 +122,25 @@
+         support=[len(t['obs']) for t in stable]
+         support_ratio=min(support)/max(1,len(slices))
+         low_support=support_ratio<.82
++        ridge_paths=[]
++        for t in stable:
++            path=[]
++            for o in sorted(t['obs'],key=lambda z:z['slice']):
++                path.append({'x0':int(o['x0']),'x1':int(o['x1']),
++                             'center_y':float(y+o['center'])})
++            ridge_paths.append(path)
++        connector_info=detect_inter_row_connectors(binary,(x,y,x+cw,y+ch),ridge_paths,gh)
++        review_reasons=[]
++        if low_support: review_reasons.append('insufficient_track_support_across_component')
++        if connector_info.get('connectors'): review_reasons.append('inter_row_connector_requires_review')
++        if connector_info.get('unassigned_residuals'): review_reasons.append('unassigned_residual_ink_requires_review')
+         diagnostics.append({'component_id':sid,'bbox':[x,y,x+cw,y+ch],'slice_count':len(slices),
+           'tracks':len(stable),'support':support,'minimum_support_ratio':round(float(support_ratio),4),
+-          'review_required':bool(low_support),
+-          'review_reason':'insufficient_track_support_across_component' if low_support else None,
++          'review_required':bool(low_support),'component_review_required':bool(review_reasons),'review_reason':';'.join(review_reasons) if review_reasons else None,
+           'median_track_separation_px':round(float(np.median(separations)),2),'virtual_anchors':len(created),
+-          'anchor_smoothing':[t.get('anchor_smoothing',{}) for t in stable]})
++          'anchor_smoothing':[t.get('anchor_smoothing',{}) for t in stable],
++          'ridge_paths':ridge_paths,'connector_analysis':connector_info})
+     return all_anchors,{'split_components':len(diagnostics),'tracks':diagnostics,
+-      'ambiguous_components':ambiguous_components,'review_required_components':sum(1 for d in diagnostics if d['review_required'])+len(ambiguous_components),
++      'ambiguous_components':ambiguous_components,'review_required_components':sum(1 for d in diagnostics if d.get('component_review_required',d['review_required']))+len(ambiguous_components),
++      'inter_row_connector_count':sum(len(d.get('connector_analysis',{}).get('connectors',[])) for d in diagnostics),
+       'policy':'פיצול רכיב רק כאשר שני רכסי דיו רציפים נתמכים לאורך רוב רוחבו; רכיב עם תמיכה חלקית או עמומה מועבר לבדיקה.'}
