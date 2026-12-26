@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -35,6 +36,67 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _copy_file_verified(source: Path, destination: Path) -> str:
+    """Copy exact source bytes through a verified temporary file; never publish partial data.
+
+    The source is hashed before and after the copy. The temporary copy is hashed
+    before publication. Publishing uses a no-overwrite hard link when supported,
+    with an exclusive-create fallback for filesystems that do not support links.
+    Any failure removes the temporary or incomplete destination.
+    """
+    source = Path(source)
+    destination = Path(destination)
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    if destination.exists():
+        raise FileExistsError(f"יעד ההעתקה כבר קיים: {destination}")
+    source_digest_before = sha256_file(source)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".partial", dir=destination.parent
+    )
+    os.close(fd)
+    temp_path = Path(temp_name)
+    try:
+        shutil.copy2(source, temp_path)
+        source_digest_after = sha256_file(source)
+        copied_digest = sha256_file(temp_path)
+        if source_digest_before != source_digest_after:
+            raise OSError("תמונת המקור השתנתה במהלך ההעתקה; העותק לא פורסם")
+        if copied_digest != source_digest_before:
+            raise OSError("אימות ההעתקה נכשל; SHA-256 של העותק שונה מהמקור")
+
+        try:
+            # Atomic and no-overwrite on the same filesystem.
+            os.link(temp_path, destination)
+        except FileExistsError:
+            raise
+        except OSError:
+            # Some filesystems do not support hard links. O_EXCL still prevents
+            # overwriting an existing destination; cleanup handles interruption.
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+            out_fd = os.open(destination, flags, 0o666)
+            try:
+                with os.fdopen(out_fd, "wb") as out_stream, temp_path.open("rb") as in_stream:
+                    shutil.copyfileobj(in_stream, out_stream)
+                    out_stream.flush()
+                    os.fsync(out_stream.fileno())
+                shutil.copystat(temp_path, destination)
+                if sha256_file(destination) != source_digest_before:
+                    raise OSError("אימות העותק הסופי נכשל")
+            except Exception:
+                try:
+                    destination.unlink()
+                except FileNotFoundError:
+                    pass
+                raise
+        return source_digest_before
+    finally:
+        try:
+            temp_path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def dataset_source_fingerprint(manifest: dict[str, Any]) -> str:
@@ -175,11 +237,9 @@ def register_image(workspace: Path, dataset_id: str, image_path: Path, sample_id
         raise FileExistsError(f"קובץ של הדוגמה {safe_sample_id} כבר קיים; לא בוצעה דריסה")
     images_dir.mkdir(parents=True, exist_ok=True)
     annotations_dir.mkdir(parents=True, exist_ok=True)
-    if image_path != destination.resolve():
-        shutil.copy2(image_path, destination)
+    digest = _copy_file_verified(image_path, destination)
     width, height = _image_dimensions(destination)
     rel = destination.relative_to(dataset_dir).as_posix()
-    digest = sha256_file(destination)
     ann = _blank_annotation(safe_sample_id, rel, width, height, digest, source)
     write_json(ann_path, ann)
     manifest["dataset_id"] = dataset_id
@@ -364,7 +424,7 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
                 destination = images_dir / f"{sample_id}{image_path.suffix.lower()}"
                 if destination.exists() or (annotations_dir / f"{sample_id}.json").exists():
                     raise FileExistsError(f"קובץ של הדוגמה {sample_id} כבר קיים")
-                shutil.copy2(image_path, destination)
+                image_digest = _copy_file_verified(image_path, destination)
                 width, height = _image_dimensions(destination)
                 raw_width, raw_height, orientation = _exif_orientation(destination)
                 dim_warning = None
@@ -381,15 +441,14 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
                 relative_xml = xml_path.relative_to(root)
                 xml_copy_path = source_annotations_dir / relative_xml
                 xml_copy_path.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(xml_path, xml_copy_path)
+                xml_digest = _copy_file_verified(xml_path, xml_copy_path)
                 xml_copy_rel = xml_copy_path.relative_to(dataset_dir).as_posix()
-                xml_digest = sha256_file(xml_copy_path)
                 annotation = {
                     "schema_version": "1.0", "sample_id": sample_id,
                     "coordinate_space": "source_image_pixels",
                     "annotation_status": "ground_truth" if lines and not dim_warning else "needs_review",
                     "image": {"path": f"images/{destination.name}", "width": width,
-                              "height": height, "sha256": sha256_file(destination)},
+                              "height": height, "sha256": image_digest},
                     "source": {"pagexml": xml_copy_rel, "pagexml_sha256": xml_digest,
                                "dataset": dataset_id, "exif_orientation": orientation,
                                "pagexml_coordinate_space": coordinate_space_source},
