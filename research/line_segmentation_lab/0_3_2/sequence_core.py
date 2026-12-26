@@ -17,7 +17,13 @@ def local_predict(path:list[dict[str,Any]],x:float,max_neighbours:int=7):
     except (ValueError,np.linalg.LinAlgError,FloatingPointError):return None
 
 def extract_dp_paths(nodes:list[dict[str,Any]],glyph_h:int,max_paths:int=80):
-    from kitav_engine.segmentation_lab.component_grouping import _best_rtl_sequence
+    import sys
+    from pathlib import Path
+
+    shared_research_dir = str(Path(__file__).resolve().parents[1])
+    if shared_research_dir not in sys.path:
+        sys.path.insert(0, shared_research_dir)
+    from component_grouping import _best_rtl_sequence
     ordered=sorted(nodes,key=lambda n:float(n['x']),reverse=True)
     remaining={int(n['shape_id']) for n in ordered}; groups=[]; edges=states=0
     while len(remaining)>=3 and len(groups)<max_paths:
