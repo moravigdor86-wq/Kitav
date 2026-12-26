@@ -122,17 +122,17 @@
 - ריצת CI רחבה: 171 passed, 4 failed (מבחני Lab 0.3.2 בלבד, בגלל import חסר של `kitav_engine.segmentation_lab.component_grouping`); מבחני SRC-01, Kraken 7.3 ו-HeOCR runtime עברו. אין לטעון שכל CI ירוק.
 - השינוי בקוד נמצא רק בענף `ci/bootstrap`; `main` לא שונה.
 
-## הצעד הבא
-לאחר תיקון חסם הרגרסיה הישן או בידודו באופן נקי, עוברים ל-REG-01 בלבד: בדיקת עמודות מבודדת על אותו מקור, עם מבחני רווח מילים, כתם ב-gutter, עמודה יחידה, שתי עמודות וגבולות עמומים. רק לאחר אישור REG-01 ייבדק CMP-01.
+## שלב העבודה — מצב קודם
+לאחר תיקון חסם הרגרסיה הישן, REG-01 נבדק לבדו. השלב הזה הושלם ברמת Gates 0–2; מצב נוכחי וסיכום בדיקות נמצאים בסעיף האחרון במסמך. CMP-01 עדיין לא נבדק.
 
 
-## עדכון מצב מאומת — 26.12.2026, commit 67640bcd
+## עדכון מצב קודם — commit 67640bcd (תמונת מצב היסטורית)
 - `main` נבדק ונשאר ב-`b823f7a400faa104eb6b7a98eec838d8e385e388`; לא בוצע merge. PR #1 נשאר פתוח מול main.
 - SRC-01: 11/11 בדיקות בכל אחת מארבע סביבות Windows/Linux × Python 3.13/3.14; 44/44 הרצות בדיקה. בדיקות rollback מכסות כשל בהעתקת PAGE XML וכשל בכתיבת manifest. סטטוס: `INTEGRATION_TESTED`; לא `REAL_IMAGE_VALIDATED` ולא `PRODUCT_ACCEPTED`.
 - מטריצת הרגרסיה הסינתטית המלאה: Linux/Python 3.13 — 182 passed; Linux/Python 3.14 — 182 passed; Windows/Python 3.13 — 181 passed, 1 skipped; Windows/Python 3.14 — 181 passed, 1 skipped. בכל סביבה נוספו 4 subtests. אין כישלונות בריצה #734.
 - HeOCR 0.4.23 runtime עבר ב-Windows ו-Linux. Kraken 7.3 smoke היה עדיין בתהליך התקנה/הורדת מודל בבדיקה האחרונה; אין להציג את ה-workflow כולו כירוק לפני סיום job Kraken.
 - מעבדת 0.3.2–0.3.4 משתמשת כעת ב-helper משותף תחת research בלבד; לא נוספה תלות ל-`kitav_engine` ולא שונה מנוע המוצר.
-- השלב הבא הוא REG-01 בלבד. המפרט נמצא ב-`docs/REG_01_RULE_SPEC_HE.md`; detector ניסיוני ובדיקות יישארו תחת `research/line_segmentation_lab/` עד השלמת Gate 1–2. אין לחבר ל-`hybrid.py` או `runner.py` לפני אישור.
+- בשלב זה REG-01 היה עדיין ב-Gate 0; המצב הנוכחי מפורט בסיכום האחרון בסוף המסמך.
 
 
 ## המשך עבודה מאומת — 26.12.2026 (commit `7cca4a7`)
