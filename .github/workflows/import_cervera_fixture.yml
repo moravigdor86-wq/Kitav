@@ -84,8 +84,13 @@ jobs:
           set -euo pipefail
           image="research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg"
           sha256="$(sha256sum "$image" | cut -d ' ' -f 1)"
-          cat > research/line_segmentation_lab/fixtures/public/README.md <<EOF
-          # Public manuscript fixture: Cervera Bible, folio 14
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+
+          image = Path("research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg")
+          digest = hashlib.sha256(image.read_bytes()).hexdigest()
+          content = f"""# Public manuscript fixture: Cervera Bible, folio 14
 
           - File: `Cervera_Bible_14.jpg`
           - Original source file: https://commons.wikimedia.org/wiki/File:Cervera_Bible_14.jpg
@@ -96,11 +101,13 @@ jobs:
           - Image dimensions: 1871 × 2500 pixels
           - File size: 2,189,679 bytes
           - Commons SHA-1: `c6a526d0881695d542d586437f9eeeb61e2d057f`
-          - Imported SHA-256: `$sha256`
+          - Imported SHA-256: `{digest}`
           - Rights statement: Wikimedia Commons identifies this faithful photographic reproduction of a two-dimensional public-domain work as Public Domain Mark 1.0; the Library of Congress item states that it is unaware of copyright or other restrictions. See the source pages for jurisdiction-specific details.
 
           This file is included solely as a public research fixture for page-region/column segmentation tests. It is not a human-annotated ground-truth sample and must not be used to claim OCR accuracy. The file's pixels must remain unmodified; all analysis must operate on a separate derived mask.
-          EOF
+          """
+          Path("research/line_segmentation_lab/fixtures/public/README.md").write_text(content, encoding="utf-8")
+          PY
 
       - name: Commit fixture to the research branch
         shell: bash
@@ -108,7 +115,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg
+          git add -f research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg
           git add research/line_segmentation_lab/fixtures/public/README.md
           git rm .github/workflows/import_cervera_fixture.yml
           git diff --cached --check
