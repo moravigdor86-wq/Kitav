@@ -38,7 +38,7 @@ def _single_column(seed: int = 22) -> np.ndarray:
     return mask
 
 
-def _two_columns(seed: int = 33) -> np.ndarray:
+def _two_columns(seed: int = 33, right_y_offset: int = 20) -> np.ndarray:
     mask = np.zeros((900, 1200), dtype=np.uint8)
     rng = np.random.default_rng(seed)
     for y in range(70, 830, 60):
@@ -50,7 +50,7 @@ def _two_columns(seed: int = 33) -> np.ndarray:
                 x += int(rng.integers(24, 35))
             x += int(rng.integers(30, 58))
         _glyph_line(mask, positions, y)
-    for y in range(90, 850, 60):
+    for y in range(70 + right_y_offset, 830 + right_y_offset, 60):
         positions = []
         x = 690
         for _word in range(3):
@@ -115,6 +115,18 @@ def test_two_clear_columns_are_detected_as_two_non_overlapping_regions():
     assert second["bbox"][2] == mask.shape[1]
     assert first["bbox"][2] == second["bbox"][0]
     assert result["selected_gutter"]["width_px"] >= 33
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_aligned_two_column_rows_are_reviewed_without_a_forced_split():
+    mask = _two_columns(right_y_offset=0)
+    before = mask.copy()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "needs_review"
+    assert result["review_required"] is True
+    assert result["regions"][0]["column_id"] == "full_page"
+    assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
+    assert np.array_equal(mask, before)
     _assert_full_ink_accounting(mask, result)
 
 
