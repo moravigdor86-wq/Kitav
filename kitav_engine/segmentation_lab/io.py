@@ -110,10 +110,23 @@ def dataset_source_fingerprint(manifest: dict[str, Any]) -> str:
 
 
 def write_json(path: Path, data: Any) -> None:
+    """Write JSON through a unique same-directory temporary file and atomic replace."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
+            json.dump(data, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        try:
+            temp.unlink()
+        except FileNotFoundError:
+            pass
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -237,18 +250,30 @@ def register_image(workspace: Path, dataset_id: str, image_path: Path, sample_id
         raise FileExistsError(f"קובץ של הדוגמה {safe_sample_id} כבר קיים; לא בוצעה דריסה")
     images_dir.mkdir(parents=True, exist_ok=True)
     annotations_dir.mkdir(parents=True, exist_ok=True)
-    digest = _copy_file_verified(image_path, destination)
-    width, height = _image_dimensions(destination)
-    rel = destination.relative_to(dataset_dir).as_posix()
-    ann = _blank_annotation(safe_sample_id, rel, width, height, digest, source)
-    write_json(ann_path, ann)
-    manifest["dataset_id"] = dataset_id
-    manifest.setdefault("items", []).append({"id": safe_sample_id, "image": rel,
-        "annotation": f"annotations/{safe_sample_id}.json", "split": split,
-        "sha256": digest, "annotation_sha256": sha256_file(ann_path),
-        "annotation_status": "unannotated", "line_count": 0})
-    write_json(manifest_path, manifest)
-    return ann_path
+    created_paths: list[Path] = []
+    try:
+        digest = _copy_file_verified(image_path, destination)
+        created_paths.append(destination)
+        width, height = _image_dimensions(destination)
+        rel = destination.relative_to(dataset_dir).as_posix()
+        ann = _blank_annotation(safe_sample_id, rel, width, height, digest, source)
+        write_json(ann_path, ann)
+        created_paths.append(ann_path)
+        manifest["dataset_id"] = dataset_id
+        manifest.setdefault("items", []).append({"id": safe_sample_id, "image": rel,
+            "annotation": f"annotations/{safe_sample_id}.json", "split": split,
+            "sha256": digest, "annotation_sha256": sha256_file(ann_path),
+            "annotation_status": "unannotated", "line_count": 0})
+        write_json(manifest_path, manifest)
+        return ann_path
+    except Exception:
+        # A failed registration must not leave unindexed derived files behind.
+        for created in reversed(created_paths):
+            try:
+                created.unlink()
+            except FileNotFoundError:
+                pass
+        raise
 
 
 def _local_name(tag: str) -> str:
@@ -385,6 +410,7 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
         errors = []
         claimed_sample_ids: set[str] = set()
         for xml_path in xml_files:
+            created_paths: list[Path] = []
             try:
                 image_name, xml_w, xml_h, lines = parse_pagexml(xml_path)
                 image_path = None
@@ -425,6 +451,7 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
                 if destination.exists() or (annotations_dir / f"{sample_id}.json").exists():
                     raise FileExistsError(f"קובץ של הדוגמה {sample_id} כבר קיים")
                 image_digest = _copy_file_verified(image_path, destination)
+                created_paths.append(destination)
                 width, height = _image_dimensions(destination)
                 raw_width, raw_height, orientation = _exif_orientation(destination)
                 dim_warning = None
@@ -442,6 +469,7 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
                 xml_copy_path = source_annotations_dir / relative_xml
                 xml_copy_path.parent.mkdir(parents=True, exist_ok=True)
                 xml_digest = _copy_file_verified(xml_path, xml_copy_path)
+                created_paths.append(xml_copy_path)
                 xml_copy_rel = xml_copy_path.relative_to(dataset_dir).as_posix()
                 annotation = {
                     "schema_version": "1.0", "sample_id": sample_id,
@@ -462,6 +490,7 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
                 annotation["validation_errors"] = ann_errors
                 ann_path = annotations_dir / f"{sample_id}.json"
                 write_json(ann_path, annotation)
+                created_paths.append(ann_path)
                 split = split_map.get(xml_path.stem.lower(), split_map.get(image_path.stem.lower(), "unspecified"))
                 items.append({"id": sample_id, "image": f"images/{destination.name}",
                               "annotation": f"annotations/{ann_path.name}",
@@ -471,6 +500,12 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
                               "annotation_status": annotation["annotation_status"],
                               "line_count": len(lines), "validation_errors": ann_errors})
             except Exception as exc:
+                # Roll back only files created for this PAGE entry; retain prior valid pages.
+                for created in reversed(created_paths):
+                    try:
+                        created.unlink()
+                    except FileNotFoundError:
+                        pass
                 errors.append({"xml": str(xml_path.relative_to(root)), "error": str(exc)})
         if not items:
             shutil.rmtree(dataset_dir, ignore_errors=True)
@@ -490,7 +525,12 @@ def import_pagexml(source: Path, workspace: Path, dataset_id: str,
             "items": items,
             "import_errors": errors,
         }
-        write_json(dataset_dir / "manifest.json", manifest)
+        try:
+            write_json(dataset_dir / "manifest.json", manifest)
+        except Exception:
+            # The dataset directory is new and must not survive without its manifest.
+            shutil.rmtree(dataset_dir, ignore_errors=True)
+            raise
         return {"dataset_dir": str(dataset_dir), "pages_imported": len(items),
                 "annotated_lines": sum(x["line_count"] for x in items),
                 "items_with_errors": len(errors), "split_counts": {

@@ -242,3 +242,85 @@ def test_analysis_engine_mutating_its_input_cannot_change_stored_source(tmp_path
     assert source.read_bytes() == original
     assert dataset_image.read_bytes() == dataset_bytes
     assert sha(dataset_image.read_bytes()) == original_hash
+
+
+
+def test_register_image_rolls_back_if_manifest_write_fails(tmp_path, monkeypatch):
+    source = tmp_path / "source.png"
+    original = make_png(source)
+    workspace = tmp_path / "workspace"
+    original_write_json = io_module.write_json
+
+    def fail_manifest(path, data):
+        if Path(path).name == "manifest.json":
+            raise OSError("simulated manifest write failure")
+        return original_write_json(path, data)
+
+    monkeypatch.setattr(io_module, "write_json", fail_manifest)
+    with pytest.raises(OSError, match="simulated manifest write failure"):
+        register_image(workspace, "src_manifest_failure", source, "page")
+
+    dataset = workspace / "datasets" / "src_manifest_failure"
+    assert source.read_bytes() == original
+    assert not (dataset / "images" / "page.png").exists()
+    assert not (dataset / "annotations" / "page.json").exists()
+    assert not (dataset / "manifest.json").exists()
+
+
+def test_pagexml_rolls_back_image_when_xml_copy_fails_and_keeps_other_pages(tmp_path, monkeypatch):
+    source_root = tmp_path / "source_bundle"
+    source_root.mkdir()
+    for stem in ("a", "b"):
+        image = source_root / f"{stem}.png"
+        make_png(image, size=(64, 40))
+        create_pagexml(source_root, stem, image.name)
+    original_images = {p.name: p.read_bytes() for p in source_root.glob("*.png")}
+    original_xml = {p.name: p.read_bytes() for p in source_root.glob("*.xml")}
+
+    original_copy2 = io_module.shutil.copy2
+    calls = {"count": 0}
+
+    def fail_first_xml_copy(src, dst):
+        calls["count"] += 1
+        # PAGE A image is call 1; its XML is call 2.
+        if calls["count"] == 2:
+            Path(dst).write_bytes(Path(src).read_bytes()[:17])
+            raise OSError("simulated PAGE XML copy failure")
+        return original_copy2(src, dst)
+
+    monkeypatch.setattr(io_module.shutil, "copy2", fail_first_xml_copy)
+    result = import_pagexml(source_root, tmp_path / "workspace", "src_xml_failure")
+    dataset = Path(result["dataset_dir"])
+
+    assert result["pages_imported"] == 1
+    assert len(result["errors"]) == 1
+    assert not (dataset / "images" / "a.png").exists()
+    assert not (dataset / "source_annotations" / "a.xml").exists()
+    assert (dataset / "images" / "b.png").read_bytes() == original_images["b.png"]
+    assert (dataset / "source_annotations" / "b.xml").read_bytes() == original_xml["b.xml"]
+    assert {p.name: p.read_bytes() for p in source_root.glob("*.png")} == original_images
+    assert {p.name: p.read_bytes() for p in source_root.glob("*.xml")} == original_xml
+
+
+def test_pagexml_rolls_back_new_dataset_if_manifest_write_fails(tmp_path, monkeypatch):
+    source_root = tmp_path / "source_bundle"
+    source_root.mkdir()
+    image = source_root / "page.png"
+    image_bytes = make_png(image)
+    xml = create_pagexml(source_root, "page", image.name)
+    xml_bytes = xml.read_bytes()
+    original_write_json = io_module.write_json
+
+    def fail_manifest(path, data):
+        if Path(path).name == "manifest.json":
+            raise OSError("simulated PAGE manifest failure")
+        return original_write_json(path, data)
+
+    monkeypatch.setattr(io_module, "write_json", fail_manifest)
+    workspace = tmp_path / "workspace"
+    with pytest.raises(OSError, match="simulated PAGE manifest failure"):
+        import_pagexml(source_root, workspace, "src_page_manifest_failure")
+
+    assert image.read_bytes() == image_bytes
+    assert xml.read_bytes() == xml_bytes
+    assert not (workspace / "datasets" / "src_page_manifest_failure").exists()
