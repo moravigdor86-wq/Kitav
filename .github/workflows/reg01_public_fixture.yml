@@ -5,6 +5,9 @@ on:
     branches: [ci/bootstrap]
     paths:
       - "research/line_segmentation_lab/run_reg01_public_fixture.py"
+      - "research/line_segmentation_lab/reg_01_regions.py"
+      - "research/line_segmentation_lab/test_reg_01_regions.py"
+      - "research/line_segmentation_lab/test_reg_01_src_01_interaction.py"
       - "research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg"
       - ".github/workflows/reg01_public_fixture.yml"
 
