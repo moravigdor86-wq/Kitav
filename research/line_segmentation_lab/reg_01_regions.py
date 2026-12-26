@@ -102,7 +102,12 @@ def detect_page_regions(
 
     # A column occupied in at most one vertical bin may be an isolated mark,
     # not a sustained text column. Such sparse marks do not cancel a gutter.
-    low_occupancy_limit = (1.0 / vertical_bins) + 1e-9
+    # Permit a limited amount of sparse marginalia in a possible gutter.
+    # This broadens candidate discovery only; the strict evidence checks below
+    # still decide whether an automatic split is safe. Ambiguous pages become
+    # needs_review instead of being confidently labelled single_column.
+    maximum_sparse_bins = min(4, max(1, int(round(vertical_bins / 6))))
+    low_occupancy_limit = (maximum_sparse_bins / vertical_bins) + 1e-9
     low_columns = active_by_bin.mean(axis=0) <= low_occupancy_limit
     minimum_gutter_width = max(
         10,

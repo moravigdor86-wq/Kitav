@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 
 import numpy as np
+from pathlib import Path
+from PIL import Image
 
 from research.line_segmentation_lab.reg_01_regions import detect_page_regions
 
@@ -171,6 +173,38 @@ def test_aligned_wide_word_gap_is_ambiguous_not_automatically_called_columns():
     assert result["review_required"] is True
     assert len(result["regions"]) == 1
     assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
+    _assert_full_ink_accounting(mask, result)
+
+
+def test_public_cervera_two_column_page_with_marginalia_is_sent_to_review():
+    fixture = (
+        Path(__file__).resolve().parent
+        / "fixtures"
+        / "public"
+        / "Cervera_Bible_14.jpg"
+    )
+    source_bytes = fixture.read_bytes()
+    source_hash = hashlib.sha256(source_bytes).hexdigest()
+    assert source_hash == "d372596cadf8a68fb8fe74565309abe89c961bd55c631c8c1fba57ba9766b0eb"
+
+    with Image.open(fixture) as image:
+        gray = np.asarray(image.convert("L"), dtype=np.uint8)
+    # The byte-identical public fixture's global Otsu threshold was recorded as 136.
+    mask = np.ascontiguousarray((gray <= 136).astype(np.uint8))
+    mask.setflags(write=False)
+    source_mask_hash = hashlib.sha256(mask.tobytes(order="C")).hexdigest()
+
+    result = detect_page_regions(mask, glyph_height_px=32, vertical_bins=24)
+
+    assert result["status"] == "needs_review"
+    assert result["review_required"] is True
+    assert result["regions"][0]["column_id"] == "full_page"
+    assert "gutter_not_continuously_clear" in result["review_reasons"]
+    assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
+    assert "substantial_ink_in_gutter" in result["review_reasons"]
+    assert result["source_preserved"] is True
+    assert result["source_sha256"] == source_mask_hash
+    assert result["source_sha256_after"] == source_mask_hash
     _assert_full_ink_accounting(mask, result)
 
 
