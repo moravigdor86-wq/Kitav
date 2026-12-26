@@ -14,10 +14,12 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from research.line_segmentation_lab.reg_01_regions import detect_page_regions
+import sys
+sys.path.insert(0, str(ROOT / "research/line_segmentation_lab"))
+from reg_01_regions import detect_page_regions
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg"
 OUTPUT = ROOT / "results/reg01_public/Cervera_Bible_14"
 OUTPUT.mkdir(parents=True, exist_ok=True)
