@@ -166,3 +166,29 @@ def test_detector_rejects_non_2d_and_invalid_parameters():
     with np.testing.assert_raises(ValueError):
         detect_page_regions(np.zeros((100, 100), dtype=np.uint8), glyph_height_px=0)
 
+
+
+def _three_columns() -> np.ndarray:
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    rng = np.random.default_rng(88)
+    for start, offset in ((45, 0), (440, 20), (835, 40)):
+        for y in range(70 + offset, 830, 60):
+            positions: list[int] = []
+            x = start
+            for _word in range(2):
+                for _glyph in range(5):
+                    positions.append(x)
+                    x += int(rng.integers(22, 29))
+                x += int(rng.integers(30, 45))
+            _glyph_line(mask, positions, y)
+    return mask
+
+
+def test_multiple_column_gutters_are_not_resolved_by_arbitrary_two_column_split():
+    mask = _three_columns()
+    result = detect_page_regions(mask, glyph_height_px=22)
+    assert result["status"] == "needs_review"
+    assert result["reason"] == "multiple_column_gutters_not_yet_supported"
+    assert len(result["regions"]) == 1
+    assert len([candidate for candidate in result["candidates"] if candidate["strong_candidate"]]) > 1
+    _assert_full_ink_accounting(mask, result)
