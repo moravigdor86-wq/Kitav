@@ -10,7 +10,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -37,14 +36,30 @@ def main() -> None:
         rgb = image.convert("RGB")
         if rgb.size != (1871, 2500):
             raise SystemExit(f"Unexpected source dimensions: {rgb.size}")
-        rgb_array = np.asarray(rgb)
-        gray = cv2.cvtColor(rgb_array, cv2.COLOR_RGB2GRAY)
+        gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
 
     # A single, declared binarization: global Otsu, dark ink as foreground.
-    threshold_value, ink_mask = cv2.threshold(
-        gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU
+    histogram = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
+    levels = np.arange(256, dtype=np.float64)
+    total = float(histogram.sum())
+    cumulative_weight = np.cumsum(histogram)
+    cumulative_sum = np.cumsum(histogram * levels)
+    total_sum = float(cumulative_sum[-1])
+    foreground_weight = total - cumulative_weight
+    valid = (cumulative_weight > 0) & (foreground_weight > 0)
+    mean_background = np.zeros(256, dtype=np.float64)
+    mean_foreground = np.zeros(256, dtype=np.float64)
+    mean_background[valid] = cumulative_sum[valid] / cumulative_weight[valid]
+    mean_foreground[valid] = (
+        (total_sum - cumulative_sum[valid]) / foreground_weight[valid]
     )
-    analysis_mask = np.ascontiguousarray((ink_mask > 0).astype(np.uint8))
+    between_class_variance = np.zeros(256, dtype=np.float64)
+    between_class_variance[valid] = (
+        cumulative_weight[valid] * foreground_weight[valid]
+        * (mean_background[valid] - mean_foreground[valid]) ** 2
+    )
+    threshold_value = int(np.argmax(between_class_variance))
+    analysis_mask = np.ascontiguousarray((gray <= threshold_value).astype(np.uint8))
     analysis_mask.setflags(write=False)
 
     result = detect_page_regions(
@@ -96,7 +111,7 @@ def main() -> None:
         "source_dimensions": [1871, 2500],
         "source_unchanged": sha256(SOURCE.read_bytes()) == source_hash,
         "binarization": {
-            "method": "OpenCV global Otsu",
+            "method": "Pillow grayscale + NumPy global Otsu",
             "threshold": float(threshold_value),
             "foreground": "dark pixels",
             "derived_mask_only": True,
@@ -157,7 +172,7 @@ def main() -> None:
         "source_preserved": result.get("source_preserved"),
         "source_ink_pixels": result.get("source_ink_pixels"),
         "assigned_ink_pixels": result.get("assigned_ink_pixels"),
-        "otsu_threshold": float(threshold_value),
+        "otsu_threshold": int(threshold_value),
         "report": str(json_path.relative_to(ROOT)),
         "overlay": str(overlay_path.relative_to(ROOT)),
         "accuracy_claim": False,

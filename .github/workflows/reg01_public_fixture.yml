@@ -22,7 +22,7 @@ jobs:
       - name: Install pinned diagnostic dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements-ci.txt
+          python -m pip install "numpy==2.3.5" "Pillow==12.3.0"
       - name: Run REG-01 on the complete original page
         run: python research/line_segmentation_lab/run_reg01_public_fixture.py
       - name: Upload diagnostic report and overlay
