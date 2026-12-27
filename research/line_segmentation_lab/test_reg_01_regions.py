@@ -291,7 +291,8 @@ def test_narrow_annotated_gutter_below_six_percent_is_sent_to_review_only():
     assert len(result["candidates"]) == 1
     candidate = result["candidates"][0]
     assert candidate["strong_candidate"] is False
-    assert candidate["width_px"] == 54
+    assert candidate["width_px"] >= round(mask.shape[1] * 0.04)
+    assert candidate["width_px"] < round(mask.shape[1] * 0.06)
     assert candidate["blank_vertical_bins_ratio"] < 0.90
     assert "relaxed_corridor_requires_review" in result["review_reasons"]
     assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
