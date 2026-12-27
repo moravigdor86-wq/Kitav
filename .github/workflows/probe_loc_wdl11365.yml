@@ -5,6 +5,7 @@ on:
     branches: [ci/bootstrap]
     paths:
       - "research/line_segmentation_lab/probe_loc_wdl11365.py"
+      - "research/line_segmentation_lab/reg_01_regions.py"
       - ".github/workflows/probe_loc_wdl11365.yml"
 
 permissions:
