@@ -43,6 +43,25 @@ def test_detects_28_synthetic_lines_without_using_catalog_count_as_a_limit():
     assert np.array_equal(mask, before)
 
 
+
+def test_alternate_page_geometry_and_smoothing_parameters_are_supported():
+    mask = _synthetic_28_line_mask()
+    before = mask.copy()
+    result = propose_line_bands(
+        mask,
+        projection_x=(80, 1100),
+        body_y=(130, 1350),
+        smooth_window=5,
+    )
+
+    assert result["status"] == "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED"
+    assert result["detected_line_count"] == 28
+    assert result["parameters"]["projection_x"] == [80, 1100]
+    assert result["parameters"]["body_y"] == [130, 1350]
+    assert result["parameters"]["smooth_window"] == 5
+    assert np.array_equal(mask, before)
+
+
 def test_empty_body_roi_returns_no_peaks_and_keeps_input_unchanged():
     mask = np.zeros((1612, 1228), dtype=bool)
     mask[90:120, 500:700] = True
