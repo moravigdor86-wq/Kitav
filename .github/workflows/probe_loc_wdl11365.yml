@@ -18,11 +18,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install probe dependency
-        run: python -m pip install "requests==2.32.5"
-      - name: Fetch official LOC resource metadata
+      - name: Install pinned probe dependencies
+        run: |
+          python -m pip install "requests==2.32.5" "numpy==2.3.5" "Pillow==12.3.0"
+      - name: Download and analyze official LOC manuscript page
         run: python research/line_segmentation_lab/probe_loc_wdl11365.py
-      - name: Upload metadata probe
+      - name: Upload source preview and REG-01 diagnostic
         uses: actions/upload-artifact@v4
         with:
           name: loc-wdl11365-metadata-probe
