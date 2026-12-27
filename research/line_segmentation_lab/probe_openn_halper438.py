@@ -151,7 +151,7 @@ def main() -> None:
                     "analysis crop only; source JPEG unchanged"
                 ),
                 "analysis_crop_sha256": hashlib.sha256(
-                    page_rgb.tobytes(order="C")
+                    page_rgb.tobytes()
                 ).hexdigest(),
                 "bytes": len(image_bytes),
                 "sha256": hashlib.sha256(image_bytes).hexdigest(),
