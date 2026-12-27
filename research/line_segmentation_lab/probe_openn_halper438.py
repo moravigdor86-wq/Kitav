@@ -37,6 +37,33 @@ SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "KITAV research diagnostic/1.0 (OPenn public manuscript)"})
 
 
+
+def detect_paper_bounds(gray: np.ndarray) -> tuple[int, int, int, int]:
+    """Find the photographed paper support, excluding dark capture background.
+
+    This is a geometry-only crop: original pixels are never overwritten.
+    A low luminance threshold identifies the large paper surface; text ink
+    remains dark and does not define the page boundary.
+    """
+    paper_threshold = 100
+    paper_like = gray >= paper_threshold
+    row_coverage = paper_like.mean(axis=1)
+    column_coverage = paper_like.mean(axis=0)
+    active_rows = np.flatnonzero(row_coverage >= 0.30)
+    active_columns = np.flatnonzero(column_coverage >= 0.30)
+    if active_rows.size == 0 or active_columns.size == 0:
+        raise RuntimeError("Could not identify a paper support from luminance")
+    x0 = int(active_columns[0])
+    x1 = int(active_columns[-1] + 1)
+    y0 = int(active_rows[0])
+    y1 = int(active_rows[-1] + 1)
+    if (x1 - x0) < int(round(gray.shape[1] * 0.60)):
+        raise RuntimeError("Detected paper support is too narrow to trust")
+    if (y1 - y0) < int(round(gray.shape[0] * 0.60)):
+        raise RuntimeError("Detected paper support is too short to trust")
+    return x0, y0, x1, y1
+
+
 def otsu_threshold(gray: np.ndarray) -> int:
     histogram = np.bincount(gray.ravel(), minlength=256).astype(np.float64)
     levels = np.arange(256, dtype=np.float64)
@@ -78,8 +105,12 @@ def main() -> None:
             rgb = opened.convert("RGB")
             gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
 
-        threshold = otsu_threshold(gray)
-        mask = np.ascontiguousarray((gray <= threshold).astype(np.uint8))
+        paper_bbox = detect_paper_bounds(gray)
+        x0, y0, x1, y1 = paper_bbox
+        page_rgb = rgb.crop(paper_bbox)
+        page_gray = gray[y0:y1, x0:x1]
+        threshold = otsu_threshold(page_gray)
+        mask = np.ascontiguousarray((page_gray <= threshold).astype(np.uint8))
         mask.setflags(write=False)
         mask_before = hashlib.sha256(mask.tobytes(order="C")).hexdigest()
         result = detect_page_regions(
@@ -95,7 +126,7 @@ def main() -> None:
         if not result["source_preserved"]:
             raise RuntimeError(f"{folio}: source preservation failed")
 
-        overlay = rgb.copy()
+        overlay = page_rgb.copy()
         draw = ImageDraw.Draw(overlay, "RGBA")
         for region in result.get("regions", []):
             x0, y0, x1, y1 = region["bbox"]
@@ -125,7 +156,7 @@ def main() -> None:
             "detector_result": result,
             "overlay": overlay_name,
         })
-        thumb = rgb.copy()
+        thumb = page_rgb.copy()
         thumb.thumbnail((340, 430))
         thumbnails.append((folio, thumb))
         print(json.dumps({
@@ -164,6 +195,11 @@ def main() -> None:
                 "OPenn item page states images/content are free of known "
                 "copyright restrictions and in the public domain (Public Domain Mark)"
             ),
+        },
+        "shared_preprocessing": {
+            "paper_support_detection": "gray >= 100; row and column coverage >= 0.30",
+            "action": "crop analysis view only; keep downloaded original JPEG immutable",
+            "purpose": "remove dark photographic background before Otsu binarization",
         },
         "shared_detector_parameters": {
             "glyph_height_px": GLYPH_HEIGHT_PX,

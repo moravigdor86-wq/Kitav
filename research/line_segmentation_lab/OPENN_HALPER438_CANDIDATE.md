@@ -23,3 +23,10 @@ The catalog's one-column, 28-line description is not a human annotation. Four pa
 ## Diagnostic handling
 
 The first four folio sides are processed with fixed REG-01 parameters (`glyph_height_px=8`, `vertical_bins=24`), using grayscale + global Otsu. Source hashes, mask hashes, detector output, overlay, and full ink accounting are recorded. Images are uploaded only as a seven-day Actions artifact; no scan or derivative is committed to the repository.
+
+
+## Photograph background and analysis crop
+
+The initial REG-01 run on the web derivatives found ambiguous internal corridors on three of four pages, but visual inspection showed the orange candidates lay in the photographed page margins, not between two text columns. The original Otsu mask included the dark capture backdrop as foreground ink.
+
+The revised probe first estimates the paper support using grayscale luminance and row/column coverage, then crops a separate analysis view. The downloaded source JPEG remains unchanged and is still hashed. Otsu binarization and REG-01 run only inside the crop. This preprocessing change is diagnostic-only; it does not modify the REG-01 detector or imply a production paper-boundary implementation.
