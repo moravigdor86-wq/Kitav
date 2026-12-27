@@ -106,9 +106,9 @@ def main() -> None:
             gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
 
         paper_bbox = detect_paper_bounds(gray)
-        x0, y0, x1, y1 = paper_bbox
+        paper_x0, paper_y0, paper_x1, paper_y1 = paper_bbox
         page_rgb = rgb.crop(paper_bbox)
-        page_gray = gray[y0:y1, x0:x1]
+        page_gray = gray[paper_y0:paper_y1, paper_x0:paper_x1]
         threshold = otsu_threshold(page_gray)
         mask = np.ascontiguousarray((page_gray <= threshold).astype(np.uint8))
         mask.setflags(write=False)
@@ -129,11 +129,19 @@ def main() -> None:
         overlay = page_rgb.copy()
         draw = ImageDraw.Draw(overlay, "RGBA")
         for region in result.get("regions", []):
-            x0, y0, x1, y1 = region["bbox"]
-            draw.rectangle((x0, y0, x1 - 1, y1 - 1), outline=(20, 180, 70, 230), width=3)
+            region_x0, region_y0, region_x1, region_y1 = region["bbox"]
+            draw.rectangle(
+                (region_x0, region_y0, region_x1 - 1, region_y1 - 1),
+                outline=(20, 180, 70, 230),
+                width=3,
+            )
         for candidate in result.get("candidates", []):
-            x0, y0, x1, y1 = candidate["bbox"]
-            draw.rectangle((x0, y0, x1 - 1, y1 - 1), outline=(245, 150, 10, 240), width=4)
+            candidate_x0, candidate_y0, candidate_x1, candidate_y1 = candidate["bbox"]
+            draw.rectangle(
+                (candidate_x0, candidate_y0, candidate_x1 - 1, candidate_y1 - 1),
+                outline=(245, 150, 10, 240),
+                width=4,
+            )
         overlay_name = f"reg01_overlay_halper438_{index:02d}.png"
         overlay.save(OUT / overlay_name)
 
@@ -144,8 +152,10 @@ def main() -> None:
                 "filename": saved_name,
                 "original_dimensions": [int(rgb.width), int(rgb.height)],
                 "analysis_dimensions": [int(page_rgb.width), int(page_rgb.height)],
-                "paper_support_bbox_xyxy": [x0, y0, x1, y1],
-                "analysis_crop_origin_xy": [x0, y0],
+                "paper_support_bbox_xyxy": [
+                    paper_x0, paper_y0, paper_x1, paper_y1
+                ],
+                "analysis_crop_origin_xy": [paper_x0, paper_y0],
                 "paper_support_method": (
                     "grayscale >= 100; row and column coverage >= 0.30; "
                     "analysis crop only; source JPEG unchanged"
