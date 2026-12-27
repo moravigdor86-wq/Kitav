@@ -85,10 +85,128 @@ def otsu_threshold(gray: np.ndarray) -> int:
     return int(np.argmax(variance))
 
 
+
+def propose_line_bands(
+    mask: np.ndarray,
+    projection_x: tuple[int, int] = (180, 1150),
+    body_y: tuple[int, int] = (146, 1330),
+    smooth_window: int = 11,
+    minimum_peak_height: float = 180.0,
+    minimum_peak_distance: int = 25,
+    valley_margin: int = 12,
+) -> dict:
+    """Produce review-only horizontal line-band proposals from row projection.
+
+    The number 28 in the manuscript catalogue is recorded only as a comparison;
+    it is never used to force, cap, or merge detections.
+    """
+    if mask.ndim != 2 or mask.dtype != np.bool_:
+        raise ValueError("mask must be a 2D boolean foreground array")
+    x0, x1 = projection_x
+    y0, y1 = body_y
+    if not (0 <= x0 < x1 <= mask.shape[1] and 0 <= y0 < y1 <= mask.shape[0]):
+        raise ValueError("projection ROI is outside the analysis mask")
+    if smooth_window < 3 or smooth_window % 2 == 0:
+        raise ValueError("smooth_window must be an odd integer >= 3")
+
+    profile = mask[:, x0:x1].sum(axis=1).astype(np.float64)
+    kernel = np.ones(smooth_window, dtype=np.float64) / smooth_window
+    smooth = np.convolve(profile, kernel, mode="same")
+    raw_peaks = [
+        y for y in range(max(1, y0), min(y1, len(smooth) - 1))
+        if smooth[y] >= smooth[y - 1]
+        and smooth[y] >= smooth[y + 1]
+        and smooth[y] > minimum_peak_height
+    ]
+
+    peaks: list[int] = []
+    for y in raw_peaks:
+        if peaks and y - peaks[-1] < minimum_peak_distance:
+            if smooth[y] > smooth[peaks[-1]]:
+                peaks[-1] = y
+        else:
+            peaks.append(y)
+
+    if not peaks:
+        return {
+            "status": "NO_LINE_PEAKS_FOUND",
+            "detected_line_count": 0,
+            "lines": [],
+            "parameters": {
+                "projection_x": [x0, x1],
+                "body_y": [y0, y1],
+                "smooth_window": smooth_window,
+                "minimum_peak_height": minimum_peak_height,
+                "minimum_peak_distance": minimum_peak_distance,
+                "valley_margin": valley_margin,
+            },
+        }
+
+    boundaries = [y0]
+    for left, right in zip(peaks[:-1], peaks[1:]):
+        valley_start = left + valley_margin
+        valley_end = right - valley_margin
+        if valley_end < valley_start:
+            raise RuntimeError(
+                f"No valley search interval between detected peaks {left} and {right}"
+            )
+        valley = int(
+            np.argmin(smooth[valley_start:valley_end + 1]) + valley_start
+        )
+        boundaries.append(valley)
+    boundaries.append(y1)
+
+    lines = []
+    for index, (top, bottom, peak) in enumerate(
+        zip(boundaries[:-1], boundaries[1:], peaks), start=1
+    ):
+        band = mask[top:bottom, x0:x1]
+        column_counts = band.sum(axis=0)
+        active_columns = np.flatnonzero(column_counts >= 2)
+        if active_columns.size == 0:
+            raise RuntimeError(f"Detected line {index} contains no active columns")
+        left = int(active_columns[0] + x0)
+        right = int(active_columns[-1] + x0 + 1)
+        active_rows = np.flatnonzero(band.sum(axis=1) >= 2)
+        if active_rows.size == 0:
+            raise RuntimeError(f"Detected line {index} contains no active rows")
+        ink_top = int(active_rows[0] + top)
+        ink_bottom = int(active_rows[-1] + top + 1)
+        lines.append({
+            "line_id": f"L{index:02d}",
+            "reading_order": index,
+            "bbox_xyxy_analysis_crop": [left, int(top), right, int(bottom)],
+            "peak_y_analysis_crop": int(peak),
+            "peak_projection_px": round(float(smooth[peak]), 2),
+            "band_height_px": int(bottom - top),
+            "ink_vertical_extent_y_analysis_crop": [ink_top, ink_bottom],
+            "ink_pixel_count": int(band[:, active_columns].sum()),
+            "status": "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED",
+        })
+
+    return {
+        "status": "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED",
+        "detected_line_count": len(lines),
+        "catalog_expected_main_body_lines": 28,
+        "catalog_count_used_as_comparison_only": True,
+        "heading_and_folio_marks_excluded_by_body_roi": True,
+        "parameters": {
+            "projection_x": [x0, x1],
+            "body_y": [y0, y1],
+            "smooth_window": smooth_window,
+            "minimum_peak_height": minimum_peak_height,
+            "minimum_peak_distance": minimum_peak_distance,
+            "valley_margin": valley_margin,
+        },
+        "lines": lines,
+    }
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pages = []
     thumbnails = []
+    line_proposal_payload = None
 
     for index, (folio, filename) in enumerate(PAGES, start=1):
         url = f"{BASE}/{filename}"
@@ -144,6 +262,82 @@ def main() -> None:
             )
         overlay_name = f"reg01_overlay_halper438_{index:02d}.png"
         overlay.save(OUT / overlay_name)
+
+        if index == 1:
+            proposal = propose_line_bands(mask)
+            line_overlay = page_rgb.copy()
+            line_draw = ImageDraw.Draw(line_overlay, "RGBA")
+            line_font = ImageFont.load_default()
+            for line in proposal["lines"]:
+                bx0, by0, bx1, by1 = line["bbox_xyxy_analysis_crop"]
+                line_draw.rectangle(
+                    (bx0, by0, bx1 - 1, by1 - 1),
+                    outline=(15, 145, 60, 235),
+                    width=3,
+                )
+                tag_left = max(0, bx0 - 52)
+                tag_top = max(0, by0 + 2)
+                line_draw.rounded_rectangle(
+                    (tag_left, tag_top, tag_left + 47, tag_top + 21),
+                    radius=4,
+                    fill=(255, 255, 255, 225),
+                    outline=(15, 145, 60, 255),
+                    width=2,
+                )
+                line_draw.text(
+                    (tag_left + 4, tag_top + 4),
+                    line["line_id"],
+                    fill=(0, 90, 30, 255),
+                    font=line_font,
+                )
+                line["bbox_xyxy_original_image"] = [
+                    bx0 + paper_x0,
+                    by0 + paper_y0,
+                    bx1 + paper_x0,
+                    by1 + paper_y0,
+                ]
+            line_overlay_name = "proposed_lines_folio_1r.png"
+            line_overlay.save(OUT / line_overlay_name)
+            line_proposal_payload = {
+                "status": "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED",
+                "source": {
+                    "item": CATALOG_ITEM,
+                    "item_url": ITEM_URL,
+                    "folio": folio,
+                    "source_filename": saved_name,
+                    "source_sha256": hashlib.sha256(image_bytes).hexdigest(),
+                    "original_dimensions": [int(rgb.width), int(rgb.height)],
+                    "paper_support_bbox_xyxy_original": [
+                        paper_x0, paper_y0, paper_x1, paper_y1
+                    ],
+                    "paper_crop_sha256": hashlib.sha256(
+                        page_rgb.tobytes()
+                    ).hexdigest(),
+                },
+                "preprocessing": {
+                    "method": "grayscale + global Otsu inside paper-support crop",
+                    "threshold": threshold,
+                    "mask_sha256": mask_before,
+                    "mask_read_only": True,
+                },
+                "proposal": proposal,
+                "coordinate_convention": {
+                    "boxes": "half-open [x0,y0,x1,y1)",
+                    "analysis_crop_origin_original": [paper_x0, paper_y0],
+                    "reading_order": "top to bottom; Hebrew within each line reads RTL",
+                },
+                "review_requirements": [
+                    "Human reviewer must inspect all proposed line boundaries against the source image.",
+                    "Correct any missed, merged, split, or wrongly included lines before using the boxes as ground truth.",
+                    "No CER/WER or line segmentation accuracy score is claimed.",
+                ],
+                "overlay": line_overlay_name,
+            }
+            (OUT / "proposed_line_annotation.json").write_text(
+                json.dumps(line_proposal_payload, ensure_ascii=False, indent=2)
+                + chr(10),
+                encoding="utf-8",
+            )
 
         pages.append({
             "folio": folio,
@@ -227,7 +421,12 @@ def main() -> None:
             "ruleset": "REG-01-draft-0.1",
         },
         "pages": pages,
+        "line_band_proposal": (
+            line_proposal_payload["proposal"]
+            if line_proposal_payload is not None else None
+        ),
         "evaluation_limits": [
+            "The line-band annotation for folio 1r is assistant-proposed and not human-verified.",
             "The catalog's one-column and line-count description is not a human region annotation.",
             "Four folio sides from one manuscript are not four independent manuscripts.",
             "No CER/WER or region-IoU accuracy score is calculated.",
