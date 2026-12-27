@@ -80,6 +80,8 @@ def main() -> int:
     if models.get("status") == "unavailable":
         raise RuntimeError(f"HeOCR model inventory unavailable: {models}")
     line_reader_ready = bool(models.get("line_reader_ready"))
+    if not line_reader_ready:
+        raise RuntimeError("Pinned HeOCR handwriting line-reader weights are not verified; refusing to silently benchmark the ordinary OCR fallback.")
 
     import heocr
 
