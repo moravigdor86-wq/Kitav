@@ -142,7 +142,17 @@ def main() -> None:
             "source_url": url,
             "image": {
                 "filename": saved_name,
-                "dimensions": [int(rgb.width), int(rgb.height)],
+                "original_dimensions": [int(rgb.width), int(rgb.height)],
+                "analysis_dimensions": [int(page_rgb.width), int(page_rgb.height)],
+                "paper_support_bbox_xyxy": [x0, y0, x1, y1],
+                "analysis_crop_origin_xy": [x0, y0],
+                "paper_support_method": (
+                    "grayscale >= 100; row and column coverage >= 0.30; "
+                    "analysis crop only; source JPEG unchanged"
+                ),
+                "analysis_crop_sha256": hashlib.sha256(
+                    page_rgb.tobytes(order="C")
+                ).hexdigest(),
                 "bytes": len(image_bytes),
                 "sha256": hashlib.sha256(image_bytes).hexdigest(),
             },
