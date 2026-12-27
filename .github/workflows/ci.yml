@@ -81,6 +81,9 @@ jobs:
           python -m pip install -r requirements-ci.txt
       - name: Run tests
         run: python -m pytest -q
+      - name: Validate offline annotator JavaScript
+        run: python scripts/validate_annotator_js.py
+
       - name: Compile Python
         run: python -m compileall -q .
       - name: Validate shell scripts
