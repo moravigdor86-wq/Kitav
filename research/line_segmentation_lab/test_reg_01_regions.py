@@ -261,7 +261,7 @@ def test_read_only_source_mask_is_never_mutated_and_hash_is_preserved():
 
 
 def _narrow_annotated_two_columns() -> np.ndarray:
-    """Synthetic proxy for a narrow, annotated two-column gutter at 25% scale."""
+    """Synthetic proxy for a 5%-wide annotated gutter at 25% scale."""
     mask = np.zeros((900, 1200), dtype=np.uint8)
     left_positions = [110 + 13 * index for index in range(26)]
     right_positions = [500 + 13 * index for index in range(26)]
@@ -271,12 +271,12 @@ def _narrow_annotated_two_columns() -> np.ndarray:
         _glyph_line(mask, left_positions, y, glyph_height=8)
         _glyph_line(mask, right_positions, y, glyph_height=8)
 
-    # Dispersed center marks occupy six of 24 vertical bins. Each x-position
-    # appears in only two bins: the strict pass rejects it, while the relaxed
-    # pass sees a 54px corridor with two-sided, aligned writing evidence.
-    for bin_index, x0 in zip((2, 3, 6, 7, 10, 11), (460, 460, 470, 470, 480, 480)):
+    # The full 54px corridor has marks in three of 24 bins. Every x-column
+    # is therefore nonblank in 3 bins: too noisy for the strict pass, but
+    # still eligible for the relaxed review-only pass.
+    for bin_index in (2, 6, 10):
         y0 = int(y_edges[bin_index]) + 10
-        _rect(mask, x0, y0, x0 + 18, y0 + 20)
+        _rect(mask, 446, y0, 500, y0 + 20)
     return mask
 
 
@@ -289,7 +289,10 @@ def test_narrow_annotated_gutter_below_six_percent_is_sent_to_review_only():
     assert result["review_required"] is True
     assert result["regions"][0]["column_id"] == "full_page"
     assert len(result["candidates"]) == 1
-    assert result["candidates"][0]["strong_candidate"] is False
+    candidate = result["candidates"][0]
+    assert candidate["strong_candidate"] is False
+    assert candidate["width_px"] == 54
+    assert candidate["blank_vertical_bins_ratio"] < 0.90
     assert "relaxed_corridor_requires_review" in result["review_reasons"]
     assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
     assert np.array_equal(mask, before)
