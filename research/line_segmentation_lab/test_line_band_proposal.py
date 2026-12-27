@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from research.line_segmentation_lab.probe_openn_halper438 import propose_line_bands
+from research.line_segmentation_lab.line_band_proposal import propose_line_bands
 
 
 def _synthetic_28_line_mask() -> np.ndarray:
