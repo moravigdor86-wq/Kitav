@@ -92,6 +92,7 @@ def main() -> None:
     pages = []
     thumbnails = []
     line_proposal_payload = None
+    folio_1v_line_proposal_payload = None
 
     for index, (folio, filename) in enumerate(PAGES, start=1):
         url = f"{BASE}/{filename}"
@@ -224,6 +225,110 @@ def main() -> None:
                 encoding="utf-8",
             )
 
+
+        if index == 2:
+            baseline = propose_line_bands(mask)
+            proposal_1v = propose_line_bands(
+                mask,
+                projection_x=(80, 1000),
+                body_y=(130, 1350),
+                smooth_window=5,
+                minimum_peak_height=180.0,
+                minimum_peak_distance=25,
+                valley_margin=12,
+            )
+            line_overlay_1v = page_rgb.copy()
+            line_draw_1v = ImageDraw.Draw(line_overlay_1v, "RGBA")
+            line_font_1v = ImageFont.load_default()
+            for line in proposal_1v["lines"]:
+                bx0, by0, bx1, by1 = line["bbox_xyxy_analysis_crop"]
+                line_draw_1v.rectangle(
+                    (bx0, by0, bx1 - 1, by1 - 1),
+                    outline=(10, 105, 215, 240),
+                    width=3,
+                )
+                tag_left = max(0, bx0 - 52)
+                tag_top = max(0, by0 + 2)
+                line_draw_1v.rounded_rectangle(
+                    (tag_left, tag_top, tag_left + 47, tag_top + 21),
+                    radius=4,
+                    fill=(255, 255, 255, 230),
+                    outline=(10, 105, 215, 255),
+                    width=2,
+                )
+                line_draw_1v.text(
+                    (tag_left + 4, tag_top + 4),
+                    line["line_id"],
+                    fill=(0, 40, 120, 255),
+                    font=line_font_1v,
+                )
+                line["bbox_xyxy_original_image"] = [
+                    bx0 + paper_x0,
+                    by0 + paper_y0,
+                    bx1 + paper_x0,
+                    by1 + paper_y0,
+                ]
+            line_overlay_name_1v = "proposed_lines_folio_1v.png"
+            line_overlay_1v.save(OUT / line_overlay_name_1v)
+            folio_1v_line_proposal_payload = {
+                "status": "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED",
+                "evaluation_role": (
+                    "EXPLORATORY_REVISED_PARAMETERS_AFTER_UNCHANGED_BASELINE_FAILURE"
+                ),
+                "source": {
+                    "item": CATALOG_ITEM,
+                    "item_url": ITEM_URL,
+                    "folio": folio,
+                    "source_filename": saved_name,
+                    "source_sha256": hashlib.sha256(image_bytes).hexdigest(),
+                    "original_dimensions": [int(rgb.width), int(rgb.height)],
+                    "paper_support_bbox_xyxy_original": [
+                        paper_x0, paper_y0, paper_x1, paper_y1
+                    ],
+                    "paper_crop_sha256": hashlib.sha256(
+                        page_rgb.tobytes()
+                    ).hexdigest(),
+                },
+                "preprocessing": {
+                    "method": "grayscale + global Otsu inside paper-support crop",
+                    "threshold": threshold,
+                    "mask_sha256": mask_before,
+                    "mask_read_only": True,
+                },
+                "baseline_comparison": {
+                    "baseline_status": baseline["status"],
+                    "baseline_detected_line_count": baseline["detected_line_count"],
+                    "baseline_parameters": baseline["parameters"],
+                    "revised_detected_line_count": proposal_1v["detected_line_count"],
+                    "revised_parameters": proposal_1v["parameters"],
+                    "parameter_changes": [
+                        "projection x ROI widened to [80,1000)",
+                        "body y ROI expanded to [130,1350)",
+                        "moving-average window reduced from 11 to 5",
+                    ],
+                    "parameters_changed_after_visual_review": True,
+                    "not_an_independent_holdout_score": True,
+                },
+                "proposal": proposal_1v,
+                "coordinate_convention": {
+                    "boxes": "half-open [x0,y0,x1,y1)",
+                    "analysis_crop_origin_original": [paper_x0, paper_y0],
+                    "reading_order": "top to bottom; Hebrew within each line reads RTL",
+                },
+                "review_requirements": [
+                    "Human reviewer must inspect every proposed line boundary against the source image.",
+                    "Check the upper text block and the chapter heading for split or merged rows.",
+                    "Correct missed, merged, split, or wrongly included lines before treating boxes as ground truth.",
+                    "Do not use these proposals for model training or accuracy scoring until human verification.",
+                ],
+                "overlay": line_overlay_name_1v,
+            }
+            (OUT / "proposed_line_annotation_folio_1v.json").write_text(
+                json.dumps(folio_1v_line_proposal_payload, ensure_ascii=False, indent=2)
+                + chr(10),
+                encoding="utf-8",
+            )
+
         pages.append({
             "folio": folio,
             "source_url": url,
@@ -310,8 +415,11 @@ def main() -> None:
             line_proposal_payload["proposal"]
             if line_proposal_payload is not None else None
         ),
+        "folio_1v_line_band_proposal": folio_1v_line_proposal_payload,
         "evaluation_limits": [
             "The line-band annotation for folio 1r is assistant-proposed and not human-verified.",
+            "The folio 1v proposal uses revised parameters after the unchanged-parameter baseline produced 27 proposals and visibly clipped line extents; the revised 28 proposals are exploratory, not an independent holdout score.",
+            "Both folio line-band annotations are assistant-proposed and require human review.",
             "The catalog's one-column and line-count description is not a human region annotation.",
             "Four folio sides from one manuscript are not four independent manuscripts.",
             "No CER/WER or region-IoU accuracy score is calculated.",
