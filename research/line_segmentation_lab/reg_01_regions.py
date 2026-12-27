@@ -204,7 +204,7 @@ def detect_page_regions(
             relaxed_low_columns, width, minimum_candidate_width
         )
         minimum_review_gutter_width = max(
-            2 * minimum_gutter_width, int(round(width * 0.06))
+            2 * minimum_gutter_width, int(round(width * 0.04))
         )
         for start, end in relaxed_runs:
             gutter_width = end - start

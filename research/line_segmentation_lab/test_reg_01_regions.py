@@ -257,3 +257,40 @@ def test_read_only_source_mask_is_never_mutated_and_hash_is_preserved():
     assert result["source_sha256_after"] == original_hash
     assert result["source_preserved"] is True
     _assert_full_ink_accounting(mask, result)
+
+
+
+def _narrow_annotated_two_columns() -> np.ndarray:
+    """Synthetic proxy for a narrow, annotated two-column gutter at 25% scale."""
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    left_positions = [110 + 13 * index for index in range(26)]
+    right_positions = [500 + 13 * index for index in range(26)]
+    y_edges = np.linspace(0, 900, 25).astype(int)
+
+    for y in range(70, 830, 45):
+        _glyph_line(mask, left_positions, y, glyph_height=8)
+        _glyph_line(mask, right_positions, y, glyph_height=8)
+
+    # Dispersed center marks occupy six of 24 vertical bins. Each x-position
+    # appears in only two bins: the strict pass rejects it, while the relaxed
+    # pass sees a 54px corridor with two-sided, aligned writing evidence.
+    for bin_index, x0 in zip((2, 3, 6, 7, 10, 11), (460, 460, 470, 470, 480, 480)):
+        y0 = int(y_edges[bin_index]) + 10
+        _rect(mask, x0, y0, x0 + 18, y0 + 20)
+    return mask
+
+
+def test_narrow_annotated_gutter_below_six_percent_is_sent_to_review_only():
+    mask = _narrow_annotated_two_columns()
+    before = mask.copy()
+    result = detect_page_regions(mask, glyph_height_px=8, vertical_bins=24)
+
+    assert result["status"] == "needs_review"
+    assert result["review_required"] is True
+    assert result["regions"][0]["column_id"] == "full_page"
+    assert len(result["candidates"]) == 1
+    assert result["candidates"][0]["strong_candidate"] is False
+    assert "relaxed_corridor_requires_review" in result["review_reasons"]
+    assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
+    assert np.array_equal(mask, before)
+    _assert_full_ink_accounting(mask, result)
