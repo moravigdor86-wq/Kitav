@@ -100,8 +100,9 @@ def propose_line_bands(
     The number 28 in the manuscript catalogue is recorded only as a comparison;
     it is never used to force, cap, or merge detections.
     """
-    if mask.ndim != 2 or mask.dtype != np.bool_:
-        raise ValueError("mask must be a 2D boolean foreground array")
+    mask = np.asarray(mask) > 0
+    if mask.ndim != 2:
+        raise ValueError("mask must be a 2D foreground array")
     x0, x1 = projection_x
     y0, y1 = body_y
     if not (0 <= x0 < x1 <= mask.shape[1] and 0 <= y0 < y1 <= mask.shape[0]):
