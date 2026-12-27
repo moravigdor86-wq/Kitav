@@ -55,10 +55,14 @@ def main() -> None:
         response = SESSION.get(url, timeout=(15, 60))
         response.raise_for_status()
         content_type = response.headers.get("content-type", "")
-        if "image/jpeg" not in content_type.lower() or not response.content.startswith(b"\\xff\\xd8"):
+        if (
+            "image/jpeg" not in content_type.lower()
+            or response.content[:2] != bytes.fromhex("ffd8")
+        ):
             raise RuntimeError(
                 f"Unexpected response for page {sequence_page}: "
-                f"content-type={content_type!r}, bytes={len(response.content)}"
+                f"content-type={content_type!r}, bytes={len(response.content)}, "
+                f"header={response.content[:8].hex()}"
             )
         filename = f"page_{sequence_page:03d}.jpg"
         (OUT / filename).write_bytes(response.content)
@@ -74,7 +78,7 @@ def main() -> None:
         time.sleep(2.0)
 
     (OUT / "preview_report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(report, ensure_ascii=False, indent=2) + chr(10),
         encoding="utf-8",
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
