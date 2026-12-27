@@ -42,6 +42,10 @@ canvas:focus{outline:3px solid #1769aa;outline-offset:3px}
 <label for="resultsFile">אפשר לבחור את קובץ results.json של אותה הרצה (מומלץ)</label>
 <input id="resultsFile" type="file" accept=".json,application/json">
 <div id="resultsMeta" class="small"></div>
+<label for="proposalFile">טען הצעת תיבות שורות (JSON ממעבדת KITAV)</label>
+<input id="proposalFile" type="file" accept=".json,application/json">
+<div id="proposalMeta" class="small"></div>
+<p class="small">טען קודם את תמונת המקור ואז את קובץ ההצעה. הכלי יבדוק SHA-256 וממדים, ויטען את התיבות כטיוטה לעריכה בלבד. הן לא ייחשבו אמת עד שתבדוק אותן, תתקן לפי הצורך ותסמן במפורש את אישור האימות האנושי.</p>
 <label for="sampleSha">SHA-256 מדוח KITAV (אפשר למלא ידנית)</label>
 <input id="sampleSha" type="text" dir="ltr" placeholder="sample.sha256 מתוך results.json">
 <p class="small">בחירת results.json ממלאת את טביעת המקור ואת ממדי התמונה. הכלי מחשב SHA-256 מהתמונה שנבחרה כאשר הדפדפן תומך בכך; ממדים שונים יחסמו את שמירת קובץ האמת.</p>
@@ -101,6 +105,7 @@ let boxes = [];
 let selectedBoxIndex = -1;
 let dragStart = null;
 let liveBox = null;
+let proposalImportInfo = null;
 
 function setStatus(message, good=false) {
   $("status").textContent = message;
@@ -340,6 +345,9 @@ $("imageFile").addEventListener("change", async (event) => {
   sourceImage = null;
   sourceFile = null;
   sourceHash = "";
+  proposalImportInfo = null;
+  $("proposalFile").value = "";
+  $("proposalMeta").textContent = "";
   boxes = [];
   selectedBoxIndex = -1;
   dragStart = null;
@@ -390,6 +398,9 @@ $("imageFile").addEventListener("change", async (event) => {
     sourceImage = null;
     sourceFile = null;
     sourceHash = "";
+    proposalImportInfo = null;
+    $("proposalFile").value = "";
+    $("proposalMeta").textContent = "";
     boxes = [];
     selectedBoxIndex = -1;
     renderLineList();
@@ -436,6 +447,103 @@ $("resultsFile").addEventListener("change", async (event) => {
     setStatus("לא ניתן לטעון את דוח KITAV: " + error.message);
   }
 });
+
+$("proposalFile").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) {
+    proposalImportInfo = null;
+    $("proposalMeta").textContent = "";
+    return;
+  }
+  if (!sourceImage || !sourceFile || !sourceHash) {
+    $("proposalFile").value = "";
+    setStatus("טען קודם את תמונת המקור. נדרשת בדיקת SHA-256 לפני טעינת הצעות.");
+    return;
+  }
+  if (boxes.length && !confirm("טעינת ההצעה תחליף את תיבות השורות הקיימות. להמשיך?")) {
+    $("proposalFile").value = "";
+    setStatus("טעינת ההצעה בוטלה; הסימונים הקיימים נשמרו.");
+    return;
+  }
+  try {
+    const payload = JSON.parse(await file.text());
+    const source = payload && typeof payload.source === "object" ? payload.source : null;
+    const expectedSha = source && typeof source.source_sha256 === "string"
+      ? source.source_sha256.trim().toLowerCase()
+      : "";
+    if (!/^[0-9a-f]{64}$/.test(expectedSha)) {
+      throw new Error("בקובץ ההצעה לא נמצאה טביעת מקור SHA-256 תקינה.");
+    }
+    if (expectedSha !== sourceHash) {
+      throw new Error("טביעת SHA-256 של תמונת המקור אינה תואמת לקובץ שנבחר.");
+    }
+    const dimensions = Array.isArray(source.original_dimensions)
+      ? source.original_dimensions.map(Number)
+      : [];
+    if (
+      dimensions.length !== 2
+      || !Number.isInteger(dimensions[0])
+      || !Number.isInteger(dimensions[1])
+      || dimensions[0] !== canvas.width
+      || dimensions[1] !== canvas.height
+    ) {
+      throw new Error("ממדי תמונת המקור אינם תואמים להצעה.");
+    }
+    if (
+      payload.status !== "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED"
+      || !payload.proposal
+      || payload.proposal.status !== "ASSISTANT_PROPOSED_NOT_HUMAN_VERIFIED"
+    ) {
+      throw new Error("הקובץ אינו מזוהה כהצעת שורות לא מאומתת של KITAV.");
+    }
+    const lines = Array.isArray(payload.proposal.lines) ? payload.proposal.lines : null;
+    if (!lines || lines.length === 0) {
+      throw new Error("לא נמצאו תיבות שורות במאפיין proposal.lines.");
+    }
+    const imported = lines.map((line, index) => {
+      const coords = line && line.bbox_xyxy_original_image;
+      if (!Array.isArray(coords) || coords.length !== 4) {
+        throw new Error("חסרות קואורדינטות מקוריות בשורה " + (index + 1) + ".");
+      }
+      const values = coords.map(Number);
+      const x0 = values[0];
+      const y0 = values[1];
+      const x1 = values[2];
+      const y1 = values[3];
+      if (
+        !values.every(Number.isInteger)
+        || x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0
+        || x1 > canvas.width || y1 > canvas.height
+      ) {
+        throw new Error("תיבת השורה " + (index + 1) + " חורגת מגבולות תמונת המקור.");
+      }
+      return {x0:x0, y0:y0, x1:x1, y1:y1};
+    });
+    boxes = imported;
+    selectedBoxIndex = -1;
+    dragStart = null;
+    liveBox = null;
+    $("transcript").value = "";
+    $("verified").checked = false;
+    expectedWidth = dimensions[0];
+    expectedHeight = dimensions[1];
+    $("sampleSha").value = expectedSha;
+    proposalImportInfo = {
+      file_name: file.name,
+      source_sha256: expectedSha,
+      imported_box_count: imported.length
+    };
+    $("proposalMeta").textContent = file.name + " · " + imported.length + " תיבות · SHA-256 וממדים תואמים";
+    redraw();
+    setStatus("נטענו " + imported.length + " תיבות הצעה. הן עדיין אינן אמת: בדוק ותקן כל תיבה, הוסף תמלול ואשר אימות אנושי רק לאחר בדיקה מלאה.");
+  } catch (error) {
+    proposalImportInfo = null;
+    $("proposalMeta").textContent = "";
+    $("proposalFile").value = "";
+    setStatus("לא ניתן לטעון את הצעת השורות: " + error.message);
+  }
+});
+
 $("sampleSha").addEventListener("input", () => {
   const expected = $("sampleSha").value.trim().toLowerCase();
   if (sourceHash && expected && expected !== sourceHash) setStatus("אזהרה: טביעת הקובץ שונה מהטביעה שהודבקה מדוח KITAV.");
@@ -538,7 +646,12 @@ $("save").addEventListener("click", () => {
       line_geometry: "axis_aligned_boxes_in_displayed_image_pixel_coordinates",
       line_text_mapping_status: lineTextMapping ? "matched_box_count_and_nonempty_lines" : "not_available_count_or_empty_line",
       transcript_line_count: transcriptLines.length,
-      annotated_box_count: boxes.length
+      annotated_box_count: boxes.length,
+      proposal_import: proposalImportInfo ? {
+        source_json_filename: proposalImportInfo.file_name,
+        source_sha256: proposalImportInfo.source_sha256,
+        imported_box_count: proposalImportInfo.imported_box_count
+      } : null
     }
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json;charset=utf-8"});
@@ -562,7 +675,8 @@ $("reset").addEventListener("click", () => {
   imageLoadToken += 1;
   sourceImage = null; sourceFile = null; sourceHash = ""; boxes = []; selectedBoxIndex = -1; dragStart = null; liveBox = null;
   zoom = 1; $("zoomRange").value = "1"; $("zoomValue").textContent = "100%";
-  $("imageFile").value = ""; $("resultsFile").value = ""; $("sampleSha").value = "";
+  $("imageFile").value = ""; $("resultsFile").value = ""; $("proposalFile").value = ""; $("sampleSha").value = "";
+  $("proposalMeta").textContent = ""; proposalImportInfo = null;
   expectedWidth = null; expectedHeight = null;
   $("resultsMeta").textContent = ""; $("transcript").value = ""; $("verified").checked = false;
   $("imageMeta").textContent = ""; canvas.hidden = true; $("empty").hidden = false;
