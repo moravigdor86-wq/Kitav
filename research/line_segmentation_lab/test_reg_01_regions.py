@@ -298,3 +298,68 @@ def test_narrow_annotated_gutter_below_six_percent_is_sent_to_review_only():
     assert "horizontal_band_alignment_ambiguous" in result["review_reasons"]
     assert np.array_equal(mask, before)
     _assert_full_ink_accounting(mask, result)
+
+
+
+def _dense_two_columns_with_vertical_marginalia(
+    gap: int = 60,
+    annotation_bins: tuple[int, ...] = (0, 4, 8, 12, 16, 20),
+) -> np.ndarray:
+    """Dense two-column page with handwritten notes spread through its gutter."""
+    mask = np.zeros((900, 1200), dtype=np.uint8)
+    left_positions = [40 + 20 * index for index in range(23)]
+    right_start = 40 + 23 * 20 + gap
+    right_positions = [right_start + 20 * index for index in range(23)]
+
+    for row, y in enumerate(range(60, 840, 32)):
+        for index, x in enumerate(left_positions):
+            _rect(mask, x, y, x + 7, y + 23)
+            _rect(mask, x + 4, y + 5, x + 13, y + 10)
+            if (index + row) % 3 == 0:
+                _rect(mask, x + 2, y + 13, x + 10, y + 18)
+        for index, x in enumerate(right_positions):
+            row_offset = (row % 2) * 3
+            _rect(mask, x, y + row_offset, x + 7, y + 23 + row_offset)
+            _rect(mask, x + 4, y + 5 + row_offset, x + 13, y + 10 + row_offset)
+            if (index + row) % 3 == 0:
+                _rect(
+                    mask,
+                    x + 2,
+                    y + 13 + row_offset,
+                    x + 10,
+                    y + 18 + row_offset,
+                )
+
+    y_edges = np.linspace(0, mask.shape[0], 25).astype(int)
+    for bin_index in annotation_bins:
+        y0 = int(y_edges[bin_index]) + 5
+        _rect(
+            mask,
+            left_positions[-1] + 5,
+            y0,
+            right_start - 3,
+            y0 + 17,
+        )
+    return mask
+
+
+def test_relative_density_valley_with_vertical_marginalia_is_review_only():
+    mask = _dense_two_columns_with_vertical_marginalia()
+    before = mask.copy()
+    result = detect_page_regions(mask, glyph_height_px=23, vertical_bins=24)
+
+    assert result["status"] == "needs_review"
+    assert result["review_required"] is True
+    assert result["regions"][0]["column_id"] == "full_page"
+    assert result["selected_gutter"] is None
+    assert len(result["candidates"]) == 1
+    candidate = result["candidates"][0]
+    assert candidate["strong_candidate"] is False
+    assert candidate["review_required"] is True
+    assert 0.04 <= candidate["width_px"] / mask.shape[1] <= 0.08
+    assert candidate["relative_density_ratio"] <= 0.50
+    assert candidate["central_active_ratio"] >= 0.15
+    assert "relative_density_corridor_requires_review" in result["review_reasons"]
+    assert "central_relative_density_valley" in result["review_reasons"]
+    assert np.array_equal(mask, before)
+    _assert_full_ink_accounting(mask, result)

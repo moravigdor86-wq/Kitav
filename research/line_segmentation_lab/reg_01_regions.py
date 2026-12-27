@@ -281,6 +281,183 @@ def detect_page_regions(
                     "review_reasons": reasons,
                 })
 
+    # Relative-density fallback for a central corridor containing dispersed marginalia.
+    # This is deliberately review-only: it must never create a strong candidate
+    # or authorize an automatic split.
+    if not candidates:
+        density_by_column = ink.mean(axis=0)
+        density_prefix = np.concatenate((
+            np.asarray([0.0], dtype=np.float64),
+            np.cumsum(density_by_column, dtype=np.float64),
+        ))
+        active_fraction_by_column = active_by_bin.mean(axis=0)
+        active_prefix = np.concatenate((
+            np.asarray([0.0], dtype=np.float64),
+            np.cumsum(active_fraction_by_column, dtype=np.float64),
+        ))
+        adjacent_width = max(2, int(round(width * 0.02)))
+        minimum_density_width = max(
+            minimum_candidate_width,
+            int(round(width * 0.04)),
+        )
+        maximum_density_width = max(
+            minimum_density_width,
+            int(round(width * 0.08)),
+        )
+        best_relative_candidate: dict[str, Any] | None = None
+
+        for candidate_width in range(
+            minimum_density_width, maximum_density_width + 1, 2
+        ):
+            start_min = int(round(width * 0.35))
+            start_max = int(round(width * 0.65)) - candidate_width
+            for start in range(start_min, start_max + 1, 2):
+                end = start + candidate_width
+                center = (start + end) / 2.0
+                if not width * 0.40 <= center <= width * 0.60:
+                    continue
+
+                central_density = float(
+                    (density_prefix[end] - density_prefix[start])
+                    / candidate_width
+                )
+                left_start = max(0, start - adjacent_width)
+                right_end = min(width, end + adjacent_width)
+                left_density = float(
+                    (density_prefix[start] - density_prefix[left_start])
+                    / max(1, start - left_start)
+                )
+                right_density = float(
+                    (density_prefix[right_end] - density_prefix[end])
+                    / max(1, right_end - end)
+                )
+                adjacent_density_floor = min(left_density, right_density)
+                if adjacent_density_floor <= 0.001:
+                    continue
+
+                relative_density_ratio = (
+                    central_density / adjacent_density_floor
+                )
+                central_active_ratio = float(
+                    (active_prefix[end] - active_prefix[start])
+                    / candidate_width
+                )
+
+                # The central band must remain a density valley despite
+                # annotations, and its ink must be vertically dispersed.
+                if relative_density_ratio > 0.50 or central_active_ratio < 0.15:
+                    continue
+
+                score = (
+                    (1.0 - relative_density_ratio) * central_active_ratio
+                )
+                item = {
+                    "start": int(start),
+                    "end": int(end),
+                    "width_px": int(candidate_width),
+                    "central_density": central_density,
+                    "adjacent_density": [
+                        left_density,
+                        right_density,
+                    ],
+                    "relative_density_ratio": relative_density_ratio,
+                    "central_active_ratio": central_active_ratio,
+                    "score": float(score),
+                }
+                if (
+                    best_relative_candidate is None
+                    or item["score"] > best_relative_candidate["score"]
+                ):
+                    best_relative_candidate = item
+
+        if best_relative_candidate is not None:
+            start = best_relative_candidate["start"]
+            end = best_relative_candidate["end"]
+            candidate_width = end - start
+            gutter_ink = ink[:, start:end]
+            blank_bins = []
+            for y0, y1 in zip(y_edges[:-1], y_edges[1:]):
+                pixels_in_bin = int(gutter_ink[y0:y1].sum())
+                allowed_sparse_ink = max(
+                    2, int(candidate_width * (y1 - y0) * 0.0005)
+                )
+                blank_bins.append(pixels_in_bin <= allowed_sparse_ink)
+            blank_ratio = float(np.mean(blank_bins))
+
+            left_side = ink[:, :start]
+            right_side = ink[:, end:]
+            side_coverage = []
+            active_rows = []
+            for side in (left_side, right_side):
+                per_bin_counts = np.asarray([
+                    int(side[y0:y1].sum())
+                    for y0, y1 in zip(y_edges[:-1], y_edges[1:])
+                ])
+                minimum_region_ink = max(
+                    10, int(side.shape[1] * (height / vertical_bins) * 0.001)
+                )
+                side_coverage.append(float(
+                    np.mean(per_bin_counts >= minimum_region_ink)
+                ))
+                active_rows.append(side.sum(axis=1) >= 3)
+
+            minimum_side_width = min(start, width - end)
+            valid_two_sided_evidence = (
+                minimum_side_width >= int(round(width * 0.20))
+                and min(side_coverage) >= 0.65
+                and min(float(left_side.mean()), float(right_side.mean())) >= 0.001
+            )
+            simultaneous_rows = int(
+                np.logical_and(active_rows[0], active_rows[1]).sum()
+            )
+            overlap_denominator = max(
+                1, min(int(active_rows[0].sum()), int(active_rows[1].sum()))
+            )
+            row_coactivity = float(simultaneous_rows / overlap_denominator)
+
+            if valid_two_sided_evidence and row_coactivity >= 0.45:
+                gutter_ink_pixels = int(gutter_ink.sum())
+                gutter_ink_ratio = float(
+                    gutter_ink_pixels / max(1, gutter_ink.size)
+                )
+                reasons = [
+                    "central_relative_density_valley",
+                    "relative_density_corridor_requires_review",
+                    "horizontal_band_alignment_ambiguous",
+                ]
+                if blank_ratio < 0.90:
+                    reasons.append("gutter_not_continuously_clear")
+                if gutter_ink_pixels:
+                    reasons.append("ink_in_gutter_preserved")
+                if gutter_ink_ratio > 0.02:
+                    reasons.append("substantial_ink_in_gutter")
+
+                candidates.append({
+                    "bbox": [int(start), 0, int(end), int(height)],
+                    "width_px": int(candidate_width),
+                    "blank_vertical_bins_ratio": round(blank_ratio, 4),
+                    "side_vertical_coverage": [
+                        round(value, 4) for value in side_coverage
+                    ],
+                    "row_coactivity_ratio": round(row_coactivity, 4),
+                    "ink_pixels_in_gutter": gutter_ink_pixels,
+                    "ink_ratio_in_gutter": round(gutter_ink_ratio, 6),
+                    "relative_density_ratio": round(
+                        best_relative_candidate["relative_density_ratio"], 4
+                    ),
+                    "central_active_ratio": round(
+                        best_relative_candidate["central_active_ratio"], 4
+                    ),
+                    "adjacent_ink_density": [
+                        round(value, 4)
+                        for value in best_relative_candidate["adjacent_density"]
+                    ],
+                    "score": round(float(best_relative_candidate["score"]), 4),
+                    "strong_candidate": False,
+                    "review_required": True,
+                    "review_reasons": reasons,
+                })
+
     strong_candidates = sorted(
         (item for item in candidates if item["strong_candidate"]),
         key=lambda item: item["score"],
