@@ -17,6 +17,8 @@ from urllib.parse import urljoin
 
 import numpy as np
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,8 +38,20 @@ GLYPH_HEIGHT_PX = 8
 VERTICAL_BINS = 24
 SESSION = requests.Session()
 SESSION.headers.update({
-    "User-Agent": "KITAV research diagnostic/1.0 (Library of Congress public manuscript)"
+    "User-Agent": "KITAV research diagnostic/1.0 (Library of Congress public manuscript)",
+    "Accept": "application/json, image/jpeg, */*",
 })
+retry_policy = Retry(
+    total=6,
+    connect=6,
+    read=6,
+    status=6,
+    backoff_factor=1.0,
+    status_forcelist=(429, 500, 502, 503, 504),
+    allowed_methods=frozenset({"GET"}),
+    respect_retry_after_header=True,
+)
+SESSION.mount("https://", HTTPAdapter(max_retries=retry_policy))
 
 
 def get_json(url: str) -> dict:
@@ -171,7 +185,17 @@ def otsu_threshold(gray: np.ndarray) -> int:
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    record = get_json(ITEM_JSON_URL)
+    record_error = None
+    try:
+        record = get_json(ITEM_JSON_URL)
+    except Exception as exc:
+        # The Library of Congress item API occasionally returns 503 while
+        # IIIF image services remain available. The manifest is authoritative
+        # for page canvases, so a record API outage must not block that path.
+        record = {}
+        record_error = f"{type(exc).__name__}: {exc}"
+        print(f"Item JSON unavailable; trying IIIF manifest directly: {record_error}")
+
     manifest, manifest_url = get_manifest(record)
     canvases = extract_canvases(manifest)
     if len(canvases) < 4:
@@ -187,6 +211,7 @@ def main() -> None:
         "record_keys": sorted(record.keys()),
         "record_title": record.get("title"),
         "record_dates": record.get("date"),
+        "record_api_error": record_error,
     }
     manifest_path.write_text(
         json.dumps(manifest_meta, ensure_ascii=False, indent=2) + chr(10),
