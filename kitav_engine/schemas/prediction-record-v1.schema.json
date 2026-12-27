@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kitav.local/schemas/prediction-record-v1.schema.json",
+  "title": "Kitav segmentation prediction JSONL record v1",
+  "type": "object",
+  "required": ["sample_id", "predictions"],
+  "properties": {
+    "sample_id": {"type": "string", "minLength": 1},
+    "engine": {"type": "string"},
+    "image_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+    "image_width": {"type": "integer", "minimum": 1},
+    "image_height": {"type": "integer", "minimum": 1},
+    "predictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "polygon": {"$ref": "annotation-v1.schema.json#/$defs/polygon"},
+          "bbox": {"type": "array", "prefixItems": [{"type": "number"}, {"type": "number"}, {"type": "number"}, {"type": "number"}], "minItems": 4, "maxItems": 4},
+          "baseline": {"$ref": "annotation-v1.schema.json#/$defs/points"},
+          "reading_order": {"type": "integer"}
+        },
+        "anyOf": [{"required": ["polygon"]}, {"required": ["bbox"]}]
+      }
+    },
+    "diagnostics": {"type": "object"},
+    "source_record": {}
+  }
+}

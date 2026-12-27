@@ -1,0 +1,33 @@
+name: Research probe - LOC Responsa Hebrew Manuscript LC Hebr Ms 157
+
+on:
+  push:
+    branches: [ci/bootstrap]
+    paths:
+      - "research/line_segmentation_lab/probe_loc_responsa_2018757775.py"
+      - "research/line_segmentation_lab/reg_01_regions.py"
+      - ".github/workflows/probe_loc_responsa_2018757775.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install pinned probe dependencies
+        run: |
+          python -m pip install "requests==2.32.5" "numpy==2.3.5" "Pillow==12.3.0"
+      - name: Download and analyze four responsa manuscript folios
+        run: python research/line_segmentation_lab/probe_loc_responsa_2018757775.py
+      - name: Upload source previews and REG-01 diagnostic
+        uses: actions/upload-artifact@v4
+        with:
+          name: loc-hebr-ms157-responsa-reg01-diagnostic
+          path: out/loc_responsa_2018757775/
+          if-no-files-found: error
+          retention-days: 7

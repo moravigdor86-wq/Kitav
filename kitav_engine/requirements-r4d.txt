@@ -1,0 +1,7 @@
+# R4d/A1 pipeline dependencies.
+# Install this environment only inside WSL2/Linux, never in native Windows Python.
+# The exact Kraken API version is pinned to the model's tested runtime.
+Pillow>=10,<12
+kraken==7.0.2
+# heocr-engine is installed separately from the official Git repository by
+# scripts/install_kraken_wsl.sh; do not install PyPI heocr in this environment.

@@ -1,0 +1,54 @@
+{
+  "version": "0.3.6",
+  "synthetic_only": true,
+  "tests_total": 47,
+  "tests_passed": 47,
+  "tests_failed": 0,
+  "regions": [
+    [
+      0,
+      694
+    ],
+    [
+      800,
+      1500
+    ]
+  ],
+  "old_region_count": 4,
+  "persistent_region_count": 2,
+  "segments_before_word_bridge": 8,
+  "word_bridges": 4,
+  "rows_predicted": 4,
+  "rows_expected": 4,
+  "mixed_row_groups": 0,
+  "mapped_anchors": 54,
+  "total_truth_glyphs": 56,
+  "detached_marks": {
+    "decisions": 13,
+    "attached": 12,
+    "ambiguous": 1,
+    "automatic_deletions": 0
+  },
+  "merged_cross_row_components": [
+    {
+      "id": 22,
+      "bbox": [
+        262,
+        196,
+        476,
+        445
+      ],
+      "area": 1891,
+      "touching_row_groups": [
+        2,
+        3
+      ],
+      "review_required": true
+    }
+  ],
+  "negative_control_cross_row_components": 0,
+  "automatic_deletions": 0,
+  "ocr_run": false,
+  "cer_wer_measured": false,
+  "product_code_changed": false
+}

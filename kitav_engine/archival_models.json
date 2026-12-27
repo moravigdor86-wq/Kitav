@@ -1,0 +1,65 @@
+{
+  "schema": "kitav_lab.archival_models.v1",
+  "models": [
+    {
+      "id": "r4d",
+      "filename": "heocr-r4d-segmentation.safetensors",
+      "doi": "10.5281/zenodo.24372337",
+      "size_bytes": 5056800,
+      "sha256": "d32cd1a8efe7354445ccfea76551cc9943ca05792c332b5865f9bec985fe7bf7",
+      "license": "Apache-2.0",
+      "purpose": "Hebrew document page segmentation and line/region geometry",
+      "training_domain": "synthetic Hebrew pages",
+      "real_scan_evaluation": "not independently established",
+      "publication_status": "unpublished",
+      "weight_access": "private_storage",
+      "downloadable_from_archival_doi": false,
+      "note": "Official maintainers state that weights are retained in private storage; former Zenodo identifiers are archival references."
+    },
+    {
+      "id": "a1",
+      "filename": "heocr-a1-reading-order.safetensors",
+      "doi": "10.5281/zenodo.24395014",
+      "size_bytes": 8492,
+      "sha256": "69aa1946583bb68ddf13ef20860582f4aa982a46b2f79e38bd7d9ae20535fb56",
+      "license": "Apache-2.0",
+      "purpose": "Hebrew reading order from region classes",
+      "training_domain": "synthetic Hebrew pages",
+      "real_scan_evaluation": "not independently established",
+      "publication_status": "unpublished",
+      "weight_access": "private_storage",
+      "downloadable_from_archival_doi": false,
+      "note": "Official maintainers state that weights are retained in private storage; former Zenodo identifiers are archival references."
+    },
+    {
+      "id": "r3h",
+      "filename": "heocr-r3h-recognition.safetensors",
+      "doi": "10.5281/zenodo.24372341",
+      "size_bytes": 16167536,
+      "sha256": "f76affa84e29536aa1d41f89d3507183c104f1620ca953fdfa5dd4b7a00ba6be",
+      "license": "Apache-2.0",
+      "purpose": "Printed / handwriting-font style line recognition for the R4d pipeline",
+      "training_domain": "synthetic font-rendered Hebrew pages; not verified human cursive handwriting",
+      "real_scan_evaluation": "not independently established",
+      "publication_status": "unpublished",
+      "weight_access": "private_storage",
+      "downloadable_from_archival_doi": false,
+      "note": "Official maintainers state that weights are retained in private storage; former Zenodo identifiers are archival references."
+    }
+  ],
+  "pipeline": {
+    "runtime": "heocr-engine with Kraken Python API",
+    "kraken_version": "7.0.2",
+    "reading_order_classes": "region",
+    "platform": "Linux / WSL2; native Windows is not supported by heocr-engine",
+    "note": "R3h output is diagnostic only for human handwriting until tested on real handwritten documents. HeOCR 0.4.22 bundled handwriting line reader is tested separately on one-line crops."
+  },
+  "availability_notice": "Weights are not publicly downloadable at present. A locally authorized copy may be tested only after size and SHA-256 verification.",
+  "checked_on": "2026-12-22",
+  "sources": {
+    "release_status": "https://github.com/HeOCR/heocr-engine/blob/main/release/README.md",
+    "r4d_card": "https://github.com/HeOCR/heocr-engine/blob/main/release/r4d/card_body.md",
+    "a1_card": "https://github.com/HeOCR/heocr-engine/blob/main/release/a1/card_body.md",
+    "r3h_card": "https://github.com/HeOCR/heocr-engine/blob/main/release/r3h/card_body.md"
+  }
+}

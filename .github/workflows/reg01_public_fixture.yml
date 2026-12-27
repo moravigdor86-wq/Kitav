@@ -1,0 +1,37 @@
+name: REG-01 public manuscript diagnostic
+
+on:
+  push:
+    branches: [ci/bootstrap]
+    paths:
+      - "research/line_segmentation_lab/run_reg01_public_fixture.py"
+      - "research/line_segmentation_lab/reg_01_regions.py"
+      - "research/line_segmentation_lab/test_reg_01_regions.py"
+      - "research/line_segmentation_lab/test_reg_01_src_01_interaction.py"
+      - "research/line_segmentation_lab/fixtures/public/Cervera_Bible_14.jpg"
+      - ".github/workflows/reg01_public_fixture.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  public-fixture-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install pinned diagnostic dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "numpy==2.3.5" "Pillow==12.3.0"
+      - name: Run REG-01 on the complete original page
+        run: python research/line_segmentation_lab/run_reg01_public_fixture.py
+      - name: Upload diagnostic report and overlay
+        uses: actions/upload-artifact@v4
+        with:
+          name: reg01-public-cervera-diagnostic
+          path: results/reg01_public/Cervera_Bible_14/
+          if-no-files-found: error
+          retention-days: 14

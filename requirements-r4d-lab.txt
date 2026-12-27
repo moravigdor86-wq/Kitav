@@ -1,0 +1,4 @@
+# Install only inside WSL2/Linux (not in native Windows Python).
+# heocr-engine's R4d+A1 pipeline relies on Kraken's Python API.
+Pillow>=10,<12
+kraken==7.0.2

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kitav.local/schemas/manifest-v1.schema.json",
+  "title": "Kitav segmentation dataset manifest v1",
+  "type": "object",
+  "required": ["schema_version", "dataset_id", "name", "license", "items"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "dataset_id": {"type": "string"},
+    "name": {"type": "string"},
+    "source_url": {"type": ["string", "null"]},
+    "reference_url": {"type": ["string", "null"]},
+    "license": {"type": "string"},
+    "citation": {"type": ["string", "null"]},
+    "language_codes": {"type": "array", "items": {"type": "string"}},
+    "script": {"type": "string"},
+    "split_policy": {"type": "string"},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "image", "annotation", "split", "sha256"],
+        "properties": {
+          "id": {"type": "string"},
+          "image": {"type": "string"},
+          "annotation": {"type": "string"},
+          "split": {"enum": ["train", "validation", "test", "unlabelled", "unspecified"]},
+          "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+          "annotation_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+          "pagexml": {"type": "string"},
+          "pagexml_sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+          "annotation_status": {"type": "string", "enum": ["unannotated", "needs_review", "ground_truth"]},
+          "line_count": {"type": "integer", "minimum": 0}
+        }
+      }
+    }
+  }
+}
